@@ -38,6 +38,11 @@ import org.ekusa.ekusapp.feature.posts.CreatePostScreen
 import org.ekusa.ekusapp.feature.posts.SocialFeedScreen
 import org.ekusa.ekusapp.feature.announcements.AnnouncementsScreen
 import org.ekusa.ekusapp.feature.messaging.MessagingScreen
+import org.ekusa.ekusapp.feature.notifications.NotificationsScreen
+import org.ekusa.ekusapp.feature.notifications.NotificationViewModel
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import org.ekusa.ekusapp.MainActivity
 
 private data class Destination(val route: String, val label: String, val icon: ImageVector)
 
@@ -53,18 +58,32 @@ private val destinations = listOf(
 fun EkusApp() {
     val authViewModel: AuthViewModel = hiltViewModel()
     val authState by authViewModel.state.collectAsStateWithLifecycle()
+    val activity = LocalContext.current as? MainActivity
     when {
         authState.loading -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { CircularProgressIndicator() }
         !authState.signedIn -> AuthScreen(authState, authViewModel)
-        else -> MainNavigation(authState.userId.orEmpty(), authState.email, authViewModel::signOut)
+        else -> MainNavigation(
+            authState.userId.orEmpty(), authState.email, authViewModel::signOut,
+            activity?.pendingNotificationId,
+            activity?.let { currentActivity -> currentActivity::clearPendingNotification } ?: {},
+        )
     }
 }
 
 @Composable
-private fun MainNavigation(userId: String, email: String, onSignOut: () -> Unit) {
+private fun MainNavigation(userId: String, email: String, onSignOut: () -> Unit, pendingNotificationId: String?, clearPendingNotification: () -> Unit) {
     val navController = rememberNavController()
+    val notificationViewModel: NotificationViewModel = hiltViewModel()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
+
+    LaunchedEffect(userId) { notificationViewModel.registerPushInstallation() }
+    LaunchedEffect(userId, pendingNotificationId) {
+        if (!pendingNotificationId.isNullOrBlank()) {
+            navController.navigate("notifications") { launchSingleTop = true }
+            clearPendingNotification()
+        }
+    }
 
     Scaffold(
         bottomBar = {
@@ -93,11 +112,14 @@ private fun MainNavigation(userId: String, email: String, onSignOut: () -> Unit)
                         "connect" -> ConnectScreen()
                         "create" -> CreatePostScreen()
                         "profile" -> AccountScreen(userId, email, onSignOut)
-                        "home" -> AnnouncementsScreen()
+                        "home" -> AnnouncementsScreen(onOpenNotifications = { navController.navigate("notifications") })
                         "messages" -> MessagingScreen()
                         else -> FoundationScreen(destination)
                     }
                 }
+            }
+            composable("notifications") {
+                NotificationsScreen(onBack = { navController.popBackStack() }, viewModel = notificationViewModel)
             }
         }
     }

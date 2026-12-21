@@ -1,17 +1,21 @@
 package org.ekusa.ekusapp.feature.auth
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.providers.Email
 import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.postgrest.rpc
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.ekusa.ekusapp.feature.notifications.EkusaFirebaseMessagingService
 import javax.inject.Inject
 
 data class AuthUiState(
@@ -25,7 +29,10 @@ data class AuthUiState(
 )
 
 @HiltViewModel
-class AuthViewModel @Inject constructor(private val supabase: SupabaseClient) : ViewModel() {
+class AuthViewModel @Inject constructor(
+    private val supabase: SupabaseClient,
+    @ApplicationContext private val context: Context,
+) : ViewModel() {
     private val mutableState = MutableStateFlow(AuthUiState())
     val state: StateFlow<AuthUiState> = mutableState.asStateFlow()
 
@@ -84,6 +91,17 @@ class AuthViewModel @Inject constructor(private val supabase: SupabaseClient) : 
     }
 
     fun signOut() = runRequest {
+        val installationId = context.getSharedPreferences(EkusaFirebaseMessagingService.PREFERENCES, Context.MODE_PRIVATE)
+            .getString(EkusaFirebaseMessagingService.INSTALLATION_ID, null)
+        if (!installationId.isNullOrBlank()) {
+            try {
+                supabase.postgrest.rpc("unregister_push_installation", buildJsonObject {
+                    put("target_installation_id", installationId)
+                })
+            } catch (_: Exception) {
+                // Sign-out should still complete if the notification migration is not deployed yet.
+            }
+        }
         supabase.auth.signOut()
         mutableState.value = AuthUiState(loading = false)
     }

@@ -30,7 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 private val categories = listOf("general", "events", "important_notices", "welfare", "opportunities")
 
 @Composable
-fun AnnouncementsScreen(viewModel: AnnouncementViewModel = hiltViewModel()) {
+fun AnnouncementsScreen(onOpenNotifications: () -> Unit, viewModel: AnnouncementViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var selectedCategory by remember { mutableStateOf("general") }
     var title by remember { mutableStateOf("") }
@@ -54,7 +54,10 @@ fun AnnouncementsScreen(viewModel: AnnouncementViewModel = hiltViewModel()) {
                 Text("EKUSA announcements", style = MaterialTheme.typography.headlineSmall)
                 Text("Official notices and association updates", style = MaterialTheme.typography.bodyMedium)
             }
-            TextButton(onClick = viewModel::refresh) { Text("Refresh") }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onOpenNotifications) { Text("Notifications") }
+                TextButton(onClick = viewModel::refresh) { Text("Refresh") }
+            }
         }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         state.info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }

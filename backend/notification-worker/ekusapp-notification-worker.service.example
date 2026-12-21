@@ -1,0 +1,20 @@
+[Unit]
+Description=EKUSApp FCM notification delivery worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ekusapp
+WorkingDirectory=/opt/ekusapp/backend/notification-worker
+EnvironmentFile=/etc/ekusapp/notifications.env
+ExecStart=/usr/bin/node src/worker.mjs
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

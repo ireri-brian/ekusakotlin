@@ -7,6 +7,10 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "org.ekusa.ekusapp"
     compileSdk = 37
@@ -54,9 +58,11 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
     implementation(platform(libs.supabase.bom))
+    implementation(platform(libs.firebase.bom))
     implementation(libs.supabase.auth)
     implementation(libs.supabase.postgrest)
     implementation(libs.supabase.realtime)
+    implementation(libs.firebase.messaging)
     implementation(libs.ktor.okhttp)
     implementation(libs.serialization.json)
     ksp(libs.hilt.compiler)
