@@ -39,7 +39,17 @@ jobs:
           packages: 'platforms;android-37'
 
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "Set SUPABASE_URL and SUPABASE_ANON_KEY under GitHub repository Settings > Secrets and variables > Actions > Variables." >&2
+            exit 1
+          fi
+          gradle --no-daemon :app:assembleDebug \
+            -PsupabaseUrl="$SUPABASE_URL" \
+            -PsupabaseAnonKey="$SUPABASE_ANON_KEY"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7

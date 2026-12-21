@@ -77,7 +77,7 @@ On Windows use `gradlew.bat :app:assembleDebug`. The initial scaffold does not r
 
 ## GitHub Actions APK build
 
-`.github/workflows/android-build.yml` builds a debug APK on pushes, pull requests, and manual runs. It provisions JDK 17, Gradle 9.3.1, and Android SDK Platform 37 on the GitHub-hosted runner, then uploads the APK as a workflow artifact for 14 days. No Android SDK is installed on the development PC, and the debug build does not require Supabase or release-signing secrets. After pushing the repository, open **Actions → Android debug APK → latest run → Artifacts** to download the APK.
+`.github/workflows/android-build.yml` builds a debug APK on pushes, pull requests, and manual runs. It provisions JDK 17, Gradle 9.3.1, and Android SDK Platform 37 on the GitHub-hosted runner, then uploads the APK as a workflow artifact for 14 days. Add `SUPABASE_URL` and `SUPABASE_ANON_KEY` under the repository's **Settings → Secrets and variables → Actions → Variables** before the first run. These are the public client configuration values that the APK needs; the workflow passes them into Gradle and does not read or upload `.env`. After pushing the repository, open **Actions → Android debug APK → latest run → Artifacts** to download the APK.
 
 ## Release build
 
