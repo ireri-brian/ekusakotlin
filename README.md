@@ -28,6 +28,10 @@ supabaseAnonKey=your-public-anon-key
 
 These are public client values. Never put a service-role key, R2 secret, or FCM service credential in Android or Gradle properties consumed by the app. `.env.example` documents backend-only variable names without real values.
 
+### Android email confirmation links
+
+The app uses `org.ekusa.ekusapp://auth/callback` for Supabase email confirmation. In **Supabase Dashboard → Authentication → URL Configuration**, add this exact URL to **Redirect URLs**. The sign-up request redirects to the app after the confirmation link is verified. Install the rebuilt app on the device before testing; Android opens the app only when the installed app has the matching manifest deep-link filter.
+
 ## Database
 
 Install the Supabase CLI, link a development project or start the local stack, then apply migrations:

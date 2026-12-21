@@ -27,7 +27,10 @@ object SupabaseModule {
             supabaseKey = BuildConfig.SUPABASE_ANON_KEY,
         ) {
             httpEngine = OkHttp.create()
-            install(Auth)
+            install(Auth) {
+                scheme = "org.ekusa.ekusapp"
+                host = "auth"
+            }
             install(Postgrest)
             install(Realtime)
         }

@@ -68,7 +68,7 @@ class AuthViewModel @Inject constructor(
         require(course.trim().length in 2..120) { "Enter your course or department." }
         require(studyYear != null && studyYear in 1..12) { "Enter a valid year of study." }
 
-        supabase.auth.signUpWith(Email) {
+        supabase.auth.signUpWith(Email, redirectUrl = "org.ekusa.ekusapp://auth/callback") {
             this.email = email.trim()
             this.password = password
             data = buildJsonObject {

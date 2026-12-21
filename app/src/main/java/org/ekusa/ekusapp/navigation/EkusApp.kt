@@ -81,13 +81,24 @@ fun EkusApp() {
     val authViewModel: AuthViewModel = hiltViewModel()
     val authState by authViewModel.state.collectAsStateWithLifecycle()
     val activity = LocalContext.current as? MainActivity
+    LaunchedEffect(activity?.pendingAuthMessage) {
+        val currentActivity = activity
+        if (currentActivity?.pendingAuthMessage != null) {
+            kotlinx.coroutines.delay(8_000)
+            currentActivity.clearPendingAuthMessage()
+        }
+    }
     when {
         authState.loading -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { CircularProgressIndicator() }
-        !authState.signedIn -> AuthScreen(authState, authViewModel)
+        !authState.signedIn -> AuthScreen(
+            authState.copy(info = activity?.pendingAuthMessage ?: authState.info),
+            authViewModel,
+        )
         else -> MainNavigation(
             authState.userId.orEmpty(), authState.email, authViewModel::signOut,
             activity?.pendingNotificationId,
             activity?.let { currentActivity -> currentActivity::clearPendingNotification } ?: {},
+            activity?.pendingAuthMessage,
         )
     }
 }
@@ -109,7 +120,14 @@ private fun BackendConfigurationRequired() {
 }
 
 @Composable
-private fun MainNavigation(userId: String, email: String, onSignOut: () -> Unit, pendingNotificationId: String?, clearPendingNotification: () -> Unit) {
+private fun MainNavigation(
+    userId: String,
+    email: String,
+    onSignOut: () -> Unit,
+    pendingNotificationId: String?,
+    clearPendingNotification: () -> Unit,
+    pendingAuthMessage: String?,
+) {
     val navController = rememberNavController()
     val notificationViewModel: NotificationViewModel = hiltViewModel()
     val administrationViewModel: AdministrationViewModel = hiltViewModel()
@@ -128,7 +146,6 @@ private fun MainNavigation(userId: String, email: String, onSignOut: () -> Unit,
             clearPendingNotification()
         }
     }
-
     Scaffold(
         bottomBar = {
             NavigationBar {
@@ -150,6 +167,14 @@ private fun MainNavigation(userId: String, email: String, onSignOut: () -> Unit,
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            pendingAuthMessage?.let { message ->
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                ) {
+                    Text(message, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.primary)
+                }
+            }
             if (!internetAvailable) {
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
