@@ -161,7 +161,7 @@ Global destinations: notification centre, member directory, settings/preferences
 4. **Announcements:** categories, scheduling/publishing, comments, pinning, readership, announcement notification records.
 5. **Messaging:** direct/group conversations, realtime lifecycle, attachments, voice notes, reactions, read receipts, push integration.
 6. **Notifications:** in-app history/preferences, deduplication, quiet-hour policy, FCM delivery service. Current implementation stores notification history and preferences in Supabase and uses a VPS worker for FCM delivery; Android stores its Firebase configuration locally in the ignored `app/google-services.json` file.
-7. **Administration:** positions/permissions, member operations, verification, temporary suspension, audit log.
+7. **Administration:** permission-gated member operations, verification, temporary suspensions, Super Administrator role and official-position management, and audit log. Implemented locally in migration `202612210007_administration.sql` with an Android admin screen; a project owner must bootstrap the first Super Administrator after applying migrations.
 8. **Moderation:** reporting threshold, hidden-content review, restore/remove, appeals, block enforcement.
 9. **Release hardening:** accessibility/dark mode, offline/retry behavior, RLS/security and device coverage, performance, signing/release configuration.
 

@@ -4,7 +4,7 @@ EKUSApp is the student community application for Embu Kimathi University Student
 
 ## Current status
 
-Phase 6 is in progress. The app includes email/password authentication, self profile/privacy settings, follow requests, and member search. Connect has a chronological text feed with post creation, likes, comments, bookmarks, repost actions, audience/comment controls, and incremental loading. Home has categorized official announcements, event details, scheduling, permission-gated publishing/pinning, comments, and readership tracking. Messaging has direct and group text conversations, membership-protected access, replies, reactions, read cursors, delete-for-everyone, realtime updates, typing indicators, and live presence. Notifications now have an in-app history, read state, push preferences, quiet-hour scheduling, FID registration, and an FCM worker prepared for the VPS. The worker has not been deployed and FCM remains inactive until Firebase is configured. Profile photos, photo/video posts, stories, and message attachments still need secure R2 upload integration.
+Phase 7 is in progress. The app includes email/password authentication, self profile/privacy settings, follow requests, and member search. Connect has a chronological text feed with post creation, likes, comments, bookmarks, repost actions, audience/comment controls, and incremental loading. Home has categorized official announcements, event details, scheduling, permission-gated publishing/pinning, comments, and readership tracking. Messaging has direct and group text conversations, membership-protected access, replies, reactions, read cursors, delete-for-everyone, realtime updates, typing indicators, and live presence. Notifications have in-app history, read state, push preferences, quiet-hour scheduling, FID registration, and an FCM worker prepared for the VPS. Administration now includes permission-gated member search, account verification, temporary suspensions, role and official-position management, and audit history. The notification worker has not been deployed and FCM remains inactive until Firebase is configured. Profile photos, photo/video posts, stories, and message attachments still need secure R2 upload integration.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the full data model, security design, roadmap, and decisions.
 
@@ -44,6 +44,18 @@ The member directory uses an authenticated RPC that returns only basic directory
 The social feed uses RLS-protected `posts`, `post_likes`, `post_comments`, `post_bookmarks`, and `post_reposts` tables. Its feed and comment RPCs use invoker rights. Apply migrations before using the social screens; the configured Supabase project currently responds to API health checks but does not yet expose the `profiles` table from the local migrations.
 
 Announcements are published through permission-checked database functions. Scheduled items are published by a `pg_cron` job. Migration `202612210006_notifications.sql` creates deduplicated in-app notifications for announcements, announcement comments, follow activity, and messages. It also queues per-device FCM delivery, retries failures, and postpones pushes during a member's configured quiet hours.
+
+Administration is defined in `supabase/migrations/202612210007_administration.sql`. It adds searchable member operations, Super Administrator role and official-position management, direct permission grants, verified-account controls, temporary suspensions, and audit history. Suspension checks apply in database permissions and write policies; suspended members can sign in to see their status, while social and messaging actions are restricted. After applying the migration in a development project, assign the first Super Administrator through the Supabase SQL editor using that member's profile UUID:
+
+```sql
+insert into public.member_roles(member_id, role_id, assigned_by)
+select p.id, r.id, p.id
+from public.profiles p cross join public.roles r
+where p.id = 'replace-with-member-profile-uuid'::uuid and r.code = 'super_admin'
+on conflict do nothing;
+```
+
+Keep the bootstrap step restricted to the Supabase project owner. The Android interface only exposes member and position administration to authenticated users whose database permissions allow it.
 
 Messaging is defined in `supabase/migrations/202612210005_messaging.sql`. It adds direct and group conversations, membership and block checks, message history, read cursors, reactions, and private Realtime presence/typing policies. In Supabase Realtime settings, turn off **Allow public access to channels** and apply the migrations before opening messaging. The configured Supabase project currently responds to API health checks but does not yet expose the `profiles` table from the local migrations, so the new app flows are not live there yet. R2 attachment signing remains unfinished; the FCM worker is prepared but not deployed.
 

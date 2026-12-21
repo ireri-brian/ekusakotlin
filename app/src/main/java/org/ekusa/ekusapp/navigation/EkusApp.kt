@@ -3,6 +3,7 @@ package org.ekusa.ekusapp.navigation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddBox
@@ -12,6 +13,8 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -40,6 +43,8 @@ import org.ekusa.ekusapp.feature.announcements.AnnouncementsScreen
 import org.ekusa.ekusapp.feature.messaging.MessagingScreen
 import org.ekusa.ekusapp.feature.notifications.NotificationsScreen
 import org.ekusa.ekusapp.feature.notifications.NotificationViewModel
+import org.ekusa.ekusapp.feature.administration.AdministrationScreen
+import org.ekusa.ekusapp.feature.administration.AdministrationViewModel
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import org.ekusa.ekusapp.MainActivity
@@ -74,10 +79,15 @@ fun EkusApp() {
 private fun MainNavigation(userId: String, email: String, onSignOut: () -> Unit, pendingNotificationId: String?, clearPendingNotification: () -> Unit) {
     val navController = rememberNavController()
     val notificationViewModel: NotificationViewModel = hiltViewModel()
+    val administrationViewModel: AdministrationViewModel = hiltViewModel()
+    val administrationState by administrationViewModel.state.collectAsStateWithLifecycle()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
 
-    LaunchedEffect(userId) { notificationViewModel.registerPushInstallation() }
+    LaunchedEffect(userId) {
+        notificationViewModel.registerPushInstallation()
+        administrationViewModel.refresh(resetForAccount = true)
+    }
     LaunchedEffect(userId, pendingNotificationId) {
         if (!pendingNotificationId.isNullOrBlank()) {
             navController.navigate("notifications") { launchSingleTop = true }
@@ -105,21 +115,40 @@ private fun MainNavigation(userId: String, email: String, onSignOut: () -> Unit,
             }
         },
     ) { padding ->
-        NavHost(navController = navController, startDestination = "home", modifier = Modifier.padding(padding)) {
-            destinations.forEach { destination ->
-                composable(destination.route) {
-                    when (destination.route) {
-                        "connect" -> ConnectScreen()
-                        "create" -> CreatePostScreen()
-                        "profile" -> AccountScreen(userId, email, onSignOut)
-                        "home" -> AnnouncementsScreen(onOpenNotifications = { navController.navigate("notifications") })
-                        "messages" -> MessagingScreen()
-                        else -> FoundationScreen(destination)
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            if (administrationState.capabilities.isSuspended) {
+                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text("Account temporarily suspended", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                        Text("Member actions are restricted until ${administrationState.capabilities.suspensionEndsAt.orEmpty().take(10)}.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
-            composable("notifications") {
-                NotificationsScreen(onBack = { navController.popBackStack() }, viewModel = notificationViewModel)
+            NavHost(navController = navController, startDestination = "home", modifier = Modifier.weight(1f)) {
+                destinations.forEach { destination ->
+                    composable(destination.route) {
+                        when (destination.route) {
+                            "connect" -> ConnectScreen()
+                            "create" -> CreatePostScreen()
+                            "profile" -> AccountScreen(
+                                userId = userId,
+                                email = email,
+                                onSignOut = onSignOut,
+                                showAdministration = administrationState.capabilities.hasAdministrationAccess || administrationState.capabilities.isSuspended,
+                                onOpenAdministration = { navController.navigate("administration") },
+                            )
+                            "home" -> AnnouncementsScreen(onOpenNotifications = { navController.navigate("notifications") })
+                            "messages" -> MessagingScreen()
+                            else -> FoundationScreen(destination)
+                        }
+                    }
+                }
+                composable("notifications") {
+                    NotificationsScreen(onBack = { navController.popBackStack() }, viewModel = notificationViewModel)
+                }
+                composable("administration") {
+                    AdministrationScreen(onBack = { navController.popBackStack() }, viewModel = administrationViewModel)
+                }
             }
         }
     }
@@ -137,11 +166,12 @@ private fun ConnectScreen() {
 }
 
 @Composable
-private fun AccountScreen(userId: String, email: String, onSignOut: () -> Unit) {
+private fun AccountScreen(userId: String, email: String, onSignOut: () -> Unit, showAdministration: Boolean, onOpenAdministration: () -> Unit) {
     Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Your account", style = androidx.compose.material3.MaterialTheme.typography.headlineMedium)
         Text(email, style = androidx.compose.material3.MaterialTheme.typography.bodyLarge)
         ProfileEditorScreen(userId)
+        if (showAdministration) androidx.compose.material3.OutlinedButton(onClick = onOpenAdministration) { Text("Administration") }
         androidx.compose.material3.OutlinedButton(onClick = onSignOut) { Text("Sign out") }
         Text("Profile photo upload is waiting on the secure R2 upload service.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
     }
