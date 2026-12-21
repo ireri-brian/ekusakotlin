@@ -41,7 +41,6 @@ class MainActivity : ComponentActivity() {
         supabase.handleDeeplinks(
             intent = incomingIntent,
             onSessionSuccess = { pendingAuthMessage = "Email confirmed. You’re signed in to EKUSApp." },
-            onError = { pendingAuthMessage = "We couldn’t verify that link. Please request a new confirmation email." },
         )
     }
 
