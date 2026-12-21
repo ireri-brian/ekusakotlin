@@ -25,7 +25,11 @@ if (file("google-services.json").exists()) {
 
 android {
     namespace = "org.ekusa.ekusapp"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 0
+        }
+    }
 
     defaultConfig {
         applicationId = "org.ekusa.ekusapp"
