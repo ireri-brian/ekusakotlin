@@ -13,3 +13,9 @@ replay_pid*.log
 .idea/
 *.iml
 *.errors
+
+# Local Supabase CLI state and npm cache
+/node_modules/
+/supabase/.temp/
+/.supabase-cli-home/
+/.tmp-supabase-cli-cache/
