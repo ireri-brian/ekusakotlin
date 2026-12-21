@@ -1,0 +1,356 @@
+package org.ekusa.ekusapp.feature.messaging
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.rpc
+import io.github.jan.supabase.postgrest.query.filter.eq
+import io.github.jan.supabase.realtime.FilterOperator
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.RealtimeChannel
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import io.github.jan.supabase.realtime.removeChannel
+import io.github.jan.supabase.realtime.subscribe
+import io.github.jan.supabase.realtime.broadcast
+import io.github.jan.supabase.realtime.broadcastFlow
+import io.github.jan.supabase.realtime.presenceDataFlow
+import io.github.jan.supabase.realtime.track
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.util.UUID
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import javax.inject.Inject
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
+import org.ekusa.ekusapp.feature.membership.MemberProfile
+
+data class MessagingState(
+    val loading: Boolean = true,
+    val loadingMessages: Boolean = false,
+    val sending: Boolean = false,
+    val conversations: List<ConversationSummary> = emptyList(),
+    val activeConversationId: String? = null,
+    val messages: List<ConversationMessage> = emptyList(),
+    val members: List<ConversationMember> = emptyList(),
+    val typingMemberIds: Set<String> = emptySet(),
+    val onlineMemberIds: Set<String> = emptySet(),
+    val error: String? = null,
+    val info: String? = null,
+)
+
+@Serializable
+private data class ReactionChange(@SerialName("message_id") val messageId: String, @SerialName("member_id") val memberId: String, val reaction: String)
+
+@Serializable
+private data class TypingEvent(@SerialName("member_id") val memberId: String, @SerialName("is_typing") val isTyping: Boolean)
+
+@Serializable
+private data class PresenceState(@SerialName("member_id") val memberId: String)
+
+@HiltViewModel
+class MessagingViewModel @Inject constructor(private val supabase: SupabaseClient) : ViewModel() {
+    private val mutableState = MutableStateFlow(MessagingState())
+    val state: StateFlow<MessagingState> = mutableState.asStateFlow()
+    fun currentUserId(): String? = userId ?: supabase.auth.currentSessionOrNull()?.user?.id
+    private var userId: String? = null
+    private var realtimeChannel: RealtimeChannel? = null
+    private var realtimeCollector: Job? = null
+    private var typingCollector: Job? = null
+    private var presenceCollector: Job? = null
+    private var typingStopJob: Job? = null
+    private var isLocallyTyping = false
+    private val typingTimeouts = mutableMapOf<String, Job>()
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    init { refreshInbox() }
+
+    fun refreshInbox() {
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(loading = true, error = null)
+            try {
+                userId = supabase.auth.currentSessionOrNull()?.user?.id
+                val items = supabase.postgrest.rpc("get_conversation_inbox").decodeList<ConversationSummary>()
+                mutableState.value = mutableState.value.copy(loading = false, conversations = items)
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(loading = false, error = error.message ?: "Could not load messages.")
+            }
+        }
+    }
+
+    fun startDirect(username: String) {
+        val query = username.trim().removePrefix("@").lowercase()
+        if (query.length < 3) { mutableState.value = mutableState.value.copy(error = "Enter a member username."); return }
+        viewModelScope.launch {
+            try {
+                val candidate = supabase.postgrest.rpc("search_member_directory", buildJsonObject {
+                    put("search_text", query); put("page_size", 5)
+                }).decodeList<MemberProfile>().firstOrNull { it.username == query }
+                require(candidate != null) { "No member found with that username." }
+                val response = supabase.postgrest.rpc("create_direct_conversation", buildJsonObject { put("other_member", candidate.id) })
+                val conversationId = response.decodeAs<String>()
+                refreshInbox()
+                openConversation(conversationId)
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not start conversation.")
+            }
+        }
+    }
+
+    fun createGroup(title: String, usernames: String) {
+        val names = usernames.split(',').map { it.trim().removePrefix("@").lowercase() }.filter(String::isNotBlank).distinct()
+        if (title.trim().length !in 2..80) { mutableState.value = mutableState.value.copy(error = "Group name must be 2–80 characters."); return }
+        viewModelScope.launch {
+            try {
+                val ids = names.map { name ->
+                    supabase.postgrest.rpc("search_member_directory", buildJsonObject { put("search_text", name); put("page_size", 5) })
+                        .decodeList<MemberProfile>().firstOrNull { it.username == name }?.id
+                        ?: error("Member @$name was not found")
+                }
+                val response = supabase.postgrest.rpc("create_group_conversation", buildJsonObject {
+                    put("group_title", title.trim())
+                    put("invitees", buildJsonArray { ids.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
+                })
+                val conversationId = response.decodeAs<String>()
+                refreshInbox()
+                openConversation(conversationId)
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not create group.")
+            }
+        }
+    }
+
+    fun openConversation(conversationId: String) {
+        if (mutableState.value.activeConversationId != conversationId) {
+            updateTyping(false)
+            typingTimeouts.values.forEach { it.cancel() }
+            typingTimeouts.clear()
+            isLocallyTyping = false
+        }
+        mutableState.value = mutableState.value.copy(
+            activeConversationId = conversationId,
+            messages = emptyList(),
+            members = emptyList(),
+            typingMemberIds = emptySet(),
+            onlineMemberIds = emptySet(),
+            error = null,
+        )
+        loadMessages(conversationId)
+        loadMembers(conversationId)
+        startRealtime(conversationId)
+    }
+
+    fun closeConversation() {
+        updateTyping(false)
+        typingTimeouts.values.forEach { it.cancel() }
+        typingTimeouts.clear()
+        mutableState.value = mutableState.value.copy(
+            activeConversationId = null,
+            messages = emptyList(),
+            members = emptyList(),
+            typingMemberIds = emptySet(),
+            onlineMemberIds = emptySet(),
+        )
+        realtimeCollector?.cancel()
+        typingCollector?.cancel()
+        presenceCollector?.cancel()
+        realtimeChannel?.let { channel -> cleanupScope.launch { runCatching { supabase.realtime.removeChannel(channel) } } }
+        realtimeChannel = null
+        realtimeCollector = null
+        typingCollector = null
+        presenceCollector = null
+    }
+
+    fun updateTyping(typing: Boolean) {
+        val conversationId = mutableState.value.activeConversationId ?: return
+        val memberId = userId ?: supabase.auth.currentSessionOrNull()?.user?.id ?: return
+        val channel = realtimeChannel
+        typingStopJob?.cancel()
+        if (!typing) {
+            if (isLocallyTyping) {
+                isLocallyTyping = false
+                viewModelScope.launch {
+                    runCatching { channel?.broadcast("typing", TypingEvent(memberId, false)) }
+                }
+            }
+            return
+        }
+        if (!isLocallyTyping) {
+            isLocallyTyping = true
+            viewModelScope.launch {
+                if (mutableState.value.activeConversationId == conversationId) {
+                    runCatching { channel?.broadcast("typing", TypingEvent(memberId, true)) }
+                }
+            }
+        }
+        typingStopJob = viewModelScope.launch {
+            delay(2200)
+            isLocallyTyping = false
+            if (mutableState.value.activeConversationId == conversationId) {
+                runCatching { channel?.broadcast("typing", TypingEvent(memberId, false)) }
+            }
+        }
+    }
+
+    fun sendMessage(body: String, replyTo: String? = null) {
+        val conversation = mutableState.value.activeConversationId ?: return
+        val sender = userId ?: supabase.auth.currentSessionOrNull()?.user?.id ?: return
+        val clean = body.trim()
+        if (clean.isEmpty() || clean.length > 6000) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(sending = true, error = null)
+            try {
+                supabase.from("messages").insert(NewMessage(conversation, sender, clean, "text", replyTo))
+                mutableState.value = mutableState.value.copy(sending = false)
+                loadMessages(conversation)
+                refreshInbox()
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(sending = false, error = error.message ?: "Could not send message.")
+            }
+        }
+    }
+
+    fun deleteMessage(message: ConversationMessage) {
+        viewModelScope.launch {
+            try {
+                supabase.postgrest.rpc("delete_message_for_everyone", buildJsonObject { put("target_message", message.id) })
+                loadMessages(message.conversationId)
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not delete message.")
+            }
+        }
+    }
+
+    fun react(message: ConversationMessage, reaction: String = "like") {
+        val me = userId ?: return
+        viewModelScope.launch {
+            try {
+                val existing = supabase.from("message_reactions").select {
+                    filter { eq("message_id", message.id); eq("member_id", me) }
+                }.decodeList<ReactionChange>().firstOrNull()
+                if (existing?.reaction == reaction) {
+                    supabase.from("message_reactions").delete { filter { eq("message_id", message.id); eq("member_id", me) } }
+                } else {
+                    if (existing != null) supabase.from("message_reactions").delete { filter { eq("message_id", message.id); eq("member_id", me) } }
+                    supabase.from("message_reactions").insert(ReactionChange(message.id, me, reaction))
+                }
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not react to message.")
+            }
+        }
+    }
+
+    private fun loadMessages(conversationId: String) {
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(loadingMessages = true)
+            try {
+                val messages = supabase.postgrest.rpc("get_conversation_messages", buildJsonObject {
+                    put("target_conversation", conversationId); put("page_size", 80)
+                }).decodeList<ConversationMessage>()
+                mutableState.value = mutableState.value.copy(loadingMessages = false, messages = messages)
+                messages.lastOrNull()?.let { last ->
+                    supabase.postgrest.rpc("mark_conversation_read", buildJsonObject {
+                        put("target_conversation", conversationId); put("message_id", last.id)
+                    })
+                }
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(loadingMessages = false, error = error.message ?: "Could not load conversation.")
+            }
+        }
+    }
+
+    private fun loadMembers(conversationId: String) {
+        viewModelScope.launch {
+            try {
+                val members = supabase.postgrest.rpc("get_conversation_members", buildJsonObject { put("target_conversation", conversationId) })
+                    .decodeList<ConversationMember>()
+                mutableState.value = mutableState.value.copy(members = members)
+            } catch (_: Exception) { }
+        }
+    }
+
+    private fun startRealtime(conversationId: String) {
+        realtimeCollector?.cancel()
+        typingCollector?.cancel()
+        presenceCollector?.cancel()
+        realtimeChannel?.let { channel -> cleanupScope.launch { runCatching { supabase.realtime.removeChannel(channel) } } }
+        val channel = supabase.channel("conversation:$conversationId:${UUID.randomUUID()}") { isPrivate = true }
+        realtimeChannel = channel
+        val changes = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
+            table = "messages"
+            filter("conversation_id", FilterOperator.EQ, conversationId)
+        }
+        val typingEvents = channel.broadcastFlow<TypingEvent>(event = "typing")
+        val presenceEvents = channel.presenceDataFlow<PresenceState>()
+        val currentMemberId = userId ?: supabase.auth.currentSessionOrNull()?.user?.id
+        typingCollector = viewModelScope.launch {
+            try {
+                typingEvents.collect { event ->
+                    if (event.memberId == currentMemberId) return@collect
+                    typingTimeouts.remove(event.memberId)?.cancel()
+                    if (event.isTyping) {
+                        mutableState.value = mutableState.value.copy(typingMemberIds = mutableState.value.typingMemberIds + event.memberId)
+                        typingTimeouts[event.memberId] = viewModelScope.launch {
+                            delay(5000)
+                            mutableState.value = mutableState.value.copy(typingMemberIds = mutableState.value.typingMemberIds - event.memberId)
+                            typingTimeouts.remove(event.memberId)
+                        }
+                    } else {
+                        mutableState.value = mutableState.value.copy(typingMemberIds = mutableState.value.typingMemberIds - event.memberId)
+                    }
+                }
+            } catch (_: Exception) {
+                if (mutableState.value.activeConversationId == conversationId) {
+                    mutableState.value = mutableState.value.copy(typingMemberIds = emptySet())
+                }
+            }
+        }
+        presenceCollector = viewModelScope.launch {
+            try {
+                presenceEvents.collect { presences ->
+                    if (mutableState.value.activeConversationId == conversationId) {
+                        mutableState.value = mutableState.value.copy(onlineMemberIds = presences.map { it.memberId }.toSet())
+                    }
+                }
+            } catch (_: Exception) {
+                if (mutableState.value.activeConversationId == conversationId) {
+                    mutableState.value = mutableState.value.copy(onlineMemberIds = emptySet())
+                }
+            }
+        }
+        realtimeCollector = viewModelScope.launch {
+            try {
+                channel.subscribe(blockUntilSubscribed = true)
+                currentMemberId?.let { channel.track(PresenceState(it)) }
+                changes.collect { if (mutableState.value.activeConversationId == conversationId) loadMessages(conversationId) }
+            } catch (error: Exception) {
+                typingCollector?.cancel()
+                presenceCollector?.cancel()
+                if (mutableState.value.activeConversationId == conversationId) {
+                    mutableState.value = mutableState.value.copy(error = "Realtime disconnected. Refresh to retry.")
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        realtimeCollector?.cancel()
+        typingCollector?.cancel()
+        presenceCollector?.cancel()
+        typingStopJob?.cancel()
+        typingTimeouts.values.forEach { it.cancel() }
+        realtimeChannel?.let { channel -> cleanupScope.launch { runCatching { supabase.realtime.removeChannel(channel) }; cleanupScope.cancel() } }
+        super.onCleared()
+    }
+}

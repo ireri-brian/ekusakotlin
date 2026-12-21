@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -38,6 +37,7 @@ import org.ekusa.ekusapp.feature.profile.ProfileEditorScreen
 import org.ekusa.ekusapp.feature.posts.CreatePostScreen
 import org.ekusa.ekusapp.feature.posts.SocialFeedScreen
 import org.ekusa.ekusapp.feature.announcements.AnnouncementsScreen
+import org.ekusa.ekusapp.feature.messaging.MessagingScreen
 
 private data class Destination(val route: String, val label: String, val icon: ImageVector)
 
@@ -94,6 +94,7 @@ private fun MainNavigation(userId: String, email: String, onSignOut: () -> Unit)
                         "create" -> CreatePostScreen()
                         "profile" -> AccountScreen(userId, email, onSignOut)
                         "home" -> AnnouncementsScreen()
+                        "messages" -> MessagingScreen()
                         else -> FoundationScreen(destination)
                     }
                 }

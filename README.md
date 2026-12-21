@@ -4,7 +4,7 @@ EKUSApp is the student community application for Embu Kimathi University Student
 
 ## Current status
 
-Phase 4 is in progress. The app includes email/password authentication, self profile/privacy settings, follow requests, and member search. Connect has a chronological text feed with post creation, likes, comments, bookmarks, repost actions, audience/comment controls, and incremental loading. Home now has categorized official announcements, event details, scheduling, permission-gated publishing/pinning, comments, and readership tracking. Profile photos, photo/video posts, and stories still need the secure R2 upload service; messaging and FCM delivery remain future phases.
+Phase 5 is in progress. The app includes email/password authentication, self profile/privacy settings, follow requests, and member search. Connect has a chronological text feed with post creation, likes, comments, bookmarks, repost actions, audience/comment controls, and incremental loading. Home has categorized official announcements, event details, scheduling, permission-gated publishing/pinning, comments, and readership tracking. Messaging now has direct and group text conversations, membership-protected message access, replies, reactions, read cursors, delete-for-everyone, realtime message updates, private-channel typing indicators, and live presence. Profile photos, photo/video posts, stories, and message attachments still need the secure R2 upload service; push delivery remains pending.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the full data model, security design, roadmap, and decisions.
 
@@ -43,6 +43,8 @@ The member directory uses an authenticated RPC that returns only basic directory
 The social feed uses RLS-protected `posts`, `post_likes`, `post_comments`, `post_bookmarks`, and `post_reposts` tables. Its feed and comment RPCs use invoker rights. Apply migrations before using the social screens; the configured Supabase project currently responds to API health checks but does not yet expose the `profiles` table from the local migrations.
 
 Announcements are published through permission-checked database functions. Scheduled items are published by a `pg_cron` job; publishing inserts an item in the private announcement push outbox. FCM delivery is not connected yet and will be handled in the notifications phase.
+
+Messaging is defined in `supabase/migrations/202612210005_messaging.sql`. It adds direct and group conversations, membership and block checks, message history, read cursors, reactions, and private Realtime presence/typing policies. In Supabase Realtime settings, turn off **Allow public access to channels** and apply the migrations before opening messaging. The configured Supabase project currently responds to API health checks but does not yet expose the `profiles` table from the local migrations, so the new app flows are not live there yet. R2 attachment signing and FCM delivery remain unfinished.
 
 ## Build
 
