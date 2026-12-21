@@ -8,16 +8,15 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
-import io.github.jan.supabase.realtime.FilterOperator
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.realtime.postgresChangeFlow
-import io.github.jan.supabase.realtime.removeChannel
-import io.github.jan.supabase.realtime.subscribe
+import io.github.jan.supabase.realtime.realtime
 import io.github.jan.supabase.realtime.broadcast
 import io.github.jan.supabase.realtime.broadcastFlow
 import io.github.jan.supabase.realtime.presenceDataFlow
 import io.github.jan.supabase.realtime.track
+import io.github.jan.supabase.realtime.postgres.RealtimePostgresChangesFilterOperator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -290,7 +289,7 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
         realtimeChannel = channel
         val changes = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
             table = "messages"
-            filter("conversation_id", FilterOperator.EQ, conversationId)
+            filter("conversation_id", RealtimePostgresChangesFilterOperator.EQ, conversationId)
         }
         val typingEvents = channel.broadcastFlow<TypingEvent>(event = "typing")
         val presenceEvents = channel.presenceDataFlow<PresenceState>()
