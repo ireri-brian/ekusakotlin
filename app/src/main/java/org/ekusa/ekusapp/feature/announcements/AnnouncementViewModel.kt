@@ -4,9 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
-import io.github.jan.supabase.postgrest.query.filter.eq
+import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -94,7 +96,7 @@ class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseCl
             try {
                 val comments = supabase.from("announcement_comments").select {
                     filter { eq("announcement_id", item.id) }
-                    order("created_at")
+                    order("created_at", Order.ASCENDING)
                     limit(100)
                 }.decodeList<AnnouncementComment>()
                 mutableState.value = mutableState.value.copy(comments = comments)
