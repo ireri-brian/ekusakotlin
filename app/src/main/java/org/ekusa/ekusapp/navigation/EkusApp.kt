@@ -1,5 +1,9 @@
 package org.ekusa.ekusapp.navigation
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,11 +23,19 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -48,6 +60,7 @@ import org.ekusa.ekusapp.feature.administration.AdministrationViewModel
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import org.ekusa.ekusapp.MainActivity
+import org.ekusa.ekusapp.BuildConfig
 
 private data class Destination(val route: String, val label: String, val icon: ImageVector)
 
@@ -61,6 +74,10 @@ private val destinations = listOf(
 
 @Composable
 fun EkusApp() {
+    if (BuildConfig.SUPABASE_URL.isBlank() || BuildConfig.SUPABASE_ANON_KEY.isBlank()) {
+        BackendConfigurationRequired()
+        return
+    }
     val authViewModel: AuthViewModel = hiltViewModel()
     val authState by authViewModel.state.collectAsStateWithLifecycle()
     val activity = LocalContext.current as? MainActivity
@@ -76,11 +93,28 @@ fun EkusApp() {
 }
 
 @Composable
+private fun BackendConfigurationRequired() {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Connect EKUSApp", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Backend configuration is missing. Add supabaseUrl and supabaseAnonKey to your user-local Gradle properties, then rebuild the app.",
+            modifier = Modifier.padding(top = 12.dp),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+    }
+}
+
+@Composable
 private fun MainNavigation(userId: String, email: String, onSignOut: () -> Unit, pendingNotificationId: String?, clearPendingNotification: () -> Unit) {
     val navController = rememberNavController()
     val notificationViewModel: NotificationViewModel = hiltViewModel()
     val administrationViewModel: AdministrationViewModel = hiltViewModel()
     val administrationState by administrationViewModel.state.collectAsStateWithLifecycle()
+    val internetAvailable = rememberInternetAvailability()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
 
@@ -116,6 +150,19 @@ private fun MainNavigation(userId: String, email: String, onSignOut: () -> Unit,
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            if (!internetAvailable) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                ) {
+                    Text(
+                        "No internet connection. Reconnect, then use Refresh or retry on the screen you were using.",
+                        modifier = Modifier.padding(12.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
             if (administrationState.capabilities.isSuspended) {
                 Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
                     Column(modifier = Modifier.padding(12.dp)) {
@@ -155,8 +202,40 @@ private fun MainNavigation(userId: String, email: String, onSignOut: () -> Unit,
 }
 
 @Composable
+private fun rememberInternetAvailability(): Boolean {
+    val context = LocalContext.current
+    val connectivityManager = remember(context) {
+        context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    }
+    var available by remember(connectivityManager) { mutableStateOf(hasValidatedNetwork(connectivityManager)) }
+    DisposableEffect(connectivityManager) {
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                available = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }
+
+            override fun onLost(network: Network) {
+                available = hasValidatedNetwork(connectivityManager)
+            }
+        }
+        connectivityManager.registerDefaultNetworkCallback(callback)
+        available = hasValidatedNetwork(connectivityManager)
+        onDispose { connectivityManager.unregisterNetworkCallback(callback) }
+    }
+    return available
+}
+
+private fun hasValidatedNetwork(connectivityManager: ConnectivityManager): Boolean {
+    val network = connectivityManager.activeNetwork ?: return false
+    val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return false
+    return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+}
+
+@Composable
 private fun ConnectScreen() {
-    var showDirectory by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var showDirectory by rememberSaveable { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize()) {
         androidx.compose.material3.TextButton(onClick = { showDirectory = !showDirectory }, modifier = Modifier.padding(start = 12.dp, top = 4.dp)) {
             Text(if (showDirectory) "Back to feed" else "Discover members")

@@ -42,9 +42,10 @@ class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseC
     private var memberId: String? = null
 
     fun load(id: String) {
-        if (id.isBlank() || memberId == id) return
+        if (id.isBlank() || (memberId == id && mutableState.value.profile != null)) return
         memberId = id
         viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(loading = true, error = null)
             try {
                 val profile = supabase.from("profiles").select {
                     filter { eq("id", id) }

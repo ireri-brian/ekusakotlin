@@ -38,7 +38,10 @@ fun MemberDirectoryScreen(viewModel: MemberDirectoryViewModel = hiltViewModel())
         )
         when {
             state.loading -> CircularProgressIndicator(modifier = Modifier.padding(top = 24.dp))
-            state.error != null -> Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 16.dp))
+            state.error != null -> Column(modifier = Modifier.padding(top = 16.dp)) {
+                Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = viewModel::retry) { Text("Retry") }
+            }
             state.query.length < 2 -> Text("Enter at least two characters to search.", modifier = Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium)
             state.members.isEmpty() -> Text("No members found.", modifier = Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium)
             else -> LazyColumn(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

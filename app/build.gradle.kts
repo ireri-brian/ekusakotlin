@@ -7,6 +7,18 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+val releaseStoreFilePath = providers.gradleProperty("releaseStoreFile").orNull
+    ?: providers.environmentVariable("EKUS_RELEASE_STORE_FILE").orNull
+val releaseStorePasswordValue = providers.gradleProperty("releaseStorePassword").orNull
+    ?: providers.environmentVariable("EKUS_RELEASE_STORE_PASSWORD").orNull
+val releaseKeyAliasValue = providers.gradleProperty("releaseKeyAlias").orNull
+    ?: providers.environmentVariable("EKUS_RELEASE_KEY_ALIAS").orNull
+val releaseKeyPasswordValue = providers.gradleProperty("releaseKeyPassword").orNull
+    ?: providers.environmentVariable("EKUS_RELEASE_KEY_PASSWORD").orNull
+val releaseSigningConfigured = listOf(
+    releaseStoreFilePath, releaseStorePasswordValue, releaseKeyAliasValue, releaseKeyPasswordValue,
+).all { !it.isNullOrBlank() }
+
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
@@ -25,6 +37,29 @@ android {
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${providers.gradleProperty("supabaseAnonKey").orNull ?: ""}\"")
     }
 
+    signingConfigs {
+        create("release") {
+            if (releaseSigningConfigured) {
+                storeFile = file(requireNotNull(releaseStoreFilePath))
+                storePassword = requireNotNull(releaseStorePasswordValue)
+                keyAlias = requireNotNull(releaseKeyAliasValue)
+                keyPassword = requireNotNull(releaseKeyPasswordValue)
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            if (releaseSigningConfigured) signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -36,6 +71,16 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+}
+
+tasks.configureEach {
+    if (name == "assembleRelease" || name == "bundleRelease" || name == "packageRelease") {
+        doFirst {
+            check(releaseSigningConfigured) {
+                "Release signing is not configured. Supply EKUS_RELEASE_STORE_FILE, EKUS_RELEASE_STORE_PASSWORD, EKUS_RELEASE_KEY_ALIAS, and EKUS_RELEASE_KEY_PASSWORD outside the source tree."
+            }
+        }
+    }
 }
 
 dependencies {

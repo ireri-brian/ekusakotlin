@@ -65,6 +65,9 @@ fun ProfileEditorScreen(userId: String, viewModel: ProfileEditorViewModel = hilt
                 if (state.saving) CircularProgressIndicator()
                 else Text("Save profile")
             }
-        } ?: state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp)) }
+        } ?: state.error?.let { message ->
+            Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp))
+            androidx.compose.material3.TextButton(onClick = { viewModel.load(userId) }) { Text("Retry") }
+        }
     }
 }

@@ -1,6 +1,6 @@
 # EKUSApp Architecture and Implementation Plan
 
-**Status:** Implementation reference; Phases 1–8 are implemented locally
+**Status:** Implementation reference; Phases 1–8 are implemented locally, Phase 9 hardening is in progress
 
 **Product:** EKUSA student community
 
@@ -165,7 +165,7 @@ Global destinations: notification centre, member directory, settings/preferences
 6. **Notifications:** in-app history/preferences, deduplication, quiet-hour policy, FCM delivery service. Current implementation stores notification history and preferences in Supabase and uses a VPS worker for FCM delivery; Android stores its Firebase configuration locally in the ignored `app/google-services.json` file.
 7. **Administration:** permission-gated member operations, verification, temporary suspensions, Super Administrator role and official-position management, and audit log. Implemented locally in migration `202612210007_administration.sql` with an Android admin screen; a project owner must bootstrap the first Super Administrator after applying migrations.
 8. **Moderation:** implemented locally in migration `202612210008_moderation.sql`; includes report threshold, hidden-content review, restore/remove, post and suspension appeals, and block enforcement. Apply the migration before using these controls against Supabase.
-9. **Release hardening:** accessibility/dark mode, offline/retry behavior, RLS/security and device coverage, performance, signing/release configuration.
+9. **Release hardening:** underway locally. The app follows system light/dark appearance, syncs system-bar icon contrast, preserves Connect's directory selection across recreation, shows a screen-reader-announced offline state, offers manual retry for data loads, avoids crashing when Supabase build settings are missing, explicitly disables cleartext network traffic, and configures R8 release optimization with signing secrets supplied outside the source tree. Release build, TalkBack/font-scale/device coverage, database RLS review, and offline cache/queued-write validation remain to be completed once the Android toolchain and a migrated development backend are available.
 
 Each phase should finish with a working vertical slice including backend policy and migration, UI states, and relevant automated checks before the next dependent feature. UI-only implementations must remain explicitly marked incomplete.
 

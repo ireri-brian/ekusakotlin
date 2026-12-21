@@ -103,7 +103,10 @@ private fun ConversationScreen(state: MessagingState, title: String, viewModel: 
                     Text(names.firstOrNull()?.let { "$it is typing…" } ?: "Someone is typing…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 }
             }
-            TextButton(onClick = viewModel::closeConversation) { Text("Inbox") }
+            Row {
+                TextButton(onClick = { state.activeConversationId?.let(viewModel::openConversation) }) { Text("Refresh") }
+                TextButton(onClick = viewModel::closeConversation) { Text("Inbox") }
+            }
         }
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
         if (state.loadingMessages && state.messages.isEmpty()) CircularProgressIndicator()
@@ -118,7 +121,12 @@ private fun ConversationScreen(state: MessagingState, title: String, viewModel: 
                 )
             }
         }
-        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        state.error?.let {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = { state.activeConversationId?.let(viewModel::openConversation) }) { Text("Retry") }
+            }
+        }
         replyTo?.let { Text("Replying to ${it.senderName}: ${it.body.take(80)}", style = MaterialTheme.typography.bodySmall) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedTextField(text, {

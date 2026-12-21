@@ -8,5 +8,7 @@ app/google-services.json
 *.jks
 *.keystore
 captures/
+hs_err_pid*.log
+replay_pid*.log
 .idea/
 *.iml

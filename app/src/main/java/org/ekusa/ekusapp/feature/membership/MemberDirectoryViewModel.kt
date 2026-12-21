@@ -53,11 +53,20 @@ class MemberDirectoryViewModel @Inject constructor(private val supabase: Supabas
         viewModelScope.launch {
             try {
                 val rows = supabase.postgrest.rpc("get_my_blocked_members").decodeList<BlockedMemberRow>()
-                mutableState.value = mutableState.value.copy(blockedMemberIds = rows.mapTo(linkedSetOf(), BlockedMemberRow::id))
+                mutableState.value = mutableState.value.copy(
+                    blockedMemberIds = rows.mapTo(linkedSetOf(), BlockedMemberRow::id),
+                    error = null,
+                )
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(error = error.message ?: "Could not load blocked members.")
             }
         }
+    }
+
+    fun retry() {
+        refreshBlockedMembers()
+        val query = mutableState.value.query
+        if (query.trim().length >= 2) search(query)
     }
 
     fun search(query: String) {

@@ -4,7 +4,7 @@ EKUSApp is the student community application for Embu Kimathi University Student
 
 ## Current status
 
-Phase 8 is implemented locally. The app includes email/password authentication, self profile/privacy settings, follow requests, and member search. Connect has a chronological text feed with post creation, likes, comments, bookmarks, repost actions, audience/comment controls, incremental loading, post reporting, auto-hiding at a configurable report threshold, and post appeals. Home has categorized official announcements, event details, scheduling, permission-gated publishing/pinning, comments, and readership tracking. Messaging has direct and group text conversations, membership-protected access, replies, reactions, read cursors, delete-for-everyone, realtime updates, typing indicators, live presence, and directory controls to block members. Notifications have in-app history, read state, push preferences, quiet-hour scheduling, FID registration, and an FCM worker prepared for the VPS. Administration includes permission-gated member search, account verification, temporary suspensions, role and official-position management, audit history, report review, appeal review, and threshold settings. Migration 8 and these UI changes remain local until applied to Supabase. The notification worker has not been deployed and FCM remains inactive until Firebase is configured. Profile photos, photo/video posts, stories, and message attachments still need secure R2 upload integration.
+Phase 9 release hardening is underway locally. Phases 1–8 are implemented locally, including authentication, profiles and member search, social feed, announcements, messaging, notifications, administration, and moderation. The app now shows a setup screen instead of crashing when Supabase settings are missing, reports offline state, follows the system dark theme, and blocks cleartext network traffic. Release R8 optimization and external keystore signing are configured. Migration 8 and earlier database changes remain local until applied to Supabase. The notification worker has not been deployed and FCM remains inactive until Firebase is configured. Profile photos, photo/video posts, stories, and message attachments still need secure R2 upload integration.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the full data model, security design, roadmap, and decisions.
 
@@ -74,3 +74,18 @@ After Gradle wrapper and Android SDK are installed:
 ```
 
 On Windows use `gradlew.bat :app:assembleDebug`. The initial scaffold does not represent production backend or media upload integration as complete.
+
+## Release build
+
+Release builds enable code and resource optimization. Configure a private upload keystore through environment variables or user-local Gradle properties; release packaging fails when the signing values are missing. The keystore and passwords must stay outside the repository.
+
+Environment variable names:
+
+```text
+EKUS_RELEASE_STORE_FILE
+EKUS_RELEASE_STORE_PASSWORD
+EKUS_RELEASE_KEY_ALIAS
+EKUS_RELEASE_KEY_PASSWORD
+```
+
+Then build an Android App Bundle with `gradlew.bat :app:bundleRelease`. Before distribution, validate a signed release build on supported Android versions, test TalkBack and large font settings, and confirm Supabase migrations, email setup, Firebase push configuration, and R2 upload services are ready. This workspace currently lacks Gradle wrapper scripts and an Android SDK, so release artifacts have not been built or verified.
