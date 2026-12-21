@@ -1,0 +1,164 @@
+package org.ekusa.ekusapp.feature.posts
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.rpc
+import io.github.jan.supabase.postgrest.query.filter.eq
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import javax.inject.Inject
+
+data class SocialFeedState(
+    val loading: Boolean = true,
+    val loadingMore: Boolean = false,
+    val hasMore: Boolean = true,
+    val saving: Boolean = false,
+    val posts: List<FeedPost> = emptyList(),
+    val comments: List<PostComment> = emptyList(),
+    val loadingComments: Boolean = false,
+    val error: String? = null,
+    val info: String? = null,
+)
+
+@Serializable
+private data class LikeRow(@SerialName("post_id") val postId: String, @SerialName("member_id") val memberId: String)
+
+@Serializable
+private data class BookmarkRow(@SerialName("post_id") val postId: String, @SerialName("member_id") val memberId: String)
+
+@Serializable
+private data class RepostRow(@SerialName("post_id") val postId: String, @SerialName("member_id") val memberId: String)
+
+@HiltViewModel
+class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClient) : ViewModel() {
+    private val mutableState = MutableStateFlow(SocialFeedState())
+    val state: StateFlow<SocialFeedState> = mutableState.asStateFlow()
+    private var userId: String? = null
+
+    init { refresh() }
+
+    fun refresh() {
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(loading = true, error = null)
+            try {
+                userId = supabase.auth.currentSessionOrNull()?.user?.id
+                val posts = supabase.postgrest.rpc("get_social_feed").decodeList<FeedPost>()
+                mutableState.value = mutableState.value.copy(loading = false, loadingMore = false, hasMore = posts.size == 25, posts = posts, info = null)
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(loading = false, error = error.message ?: "Could not load the feed.")
+            }
+        }
+    }
+
+    fun loadMore() {
+        val current = mutableState.value
+        val last = current.posts.lastOrNull() ?: return
+        if (current.loading || current.loadingMore || !current.hasMore) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(loadingMore = true, error = null)
+            try {
+                val next = supabase.postgrest.rpc(
+                    "get_social_feed",
+                    buildJsonObject { put("before_time", last.createdAt); put("before_id", last.id); put("page_size", 25) },
+                ).decodeList<FeedPost>()
+                val existing = mutableState.value.posts.mapTo(HashSet(), FeedPost::id)
+                mutableState.value = mutableState.value.copy(
+                    loadingMore = false,
+                    hasMore = next.size == 25,
+                    posts = mutableState.value.posts + next.filterNot { it.id in existing },
+                )
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(loadingMore = false, error = error.message ?: "Could not load more posts.")
+            }
+        }
+    }
+
+    fun createPost(body: String, visibility: String, commentPolicy: String) {
+        val author = userId ?: supabase.auth.currentSessionOrNull()?.user?.id
+        val cleanBody = body.trim()
+        if (author == null || cleanBody.isEmpty() || cleanBody.length > 2200) {
+            mutableState.value = mutableState.value.copy(error = "Post text must be between 1 and 2,200 characters.")
+            return
+        }
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(saving = true, error = null, info = null)
+            try {
+                supabase.from("posts").insert(NewPost(author, cleanBody, visibility, commentPolicy))
+                mutableState.value = mutableState.value.copy(saving = false, info = "Post shared.")
+                refresh()
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(saving = false, error = error.message ?: "Could not share this post.")
+            }
+        }
+    }
+
+    fun toggleLike(post: FeedPost) = runAction(post.id) {
+        val member = userId ?: return@runAction
+        if (post.viewerLiked) {
+            supabase.from("post_likes").delete { filter { eq("post_id", post.id); eq("member_id", member) } }
+        } else {
+            supabase.from("post_likes").insert(LikeRow(post.id, member))
+        }
+        updatePost(post.id) { it.copy(viewerLiked = !post.viewerLiked, likeCount = (it.likeCount + if (post.viewerLiked) -1 else 1).coerceAtLeast(0)) }
+    }
+
+    fun toggleBookmark(post: FeedPost) = runAction(post.id) {
+        val member = userId ?: return@runAction
+        if (post.viewerBookmarked) {
+            supabase.from("post_bookmarks").delete { filter { eq("post_id", post.id); eq("member_id", member) } }
+        } else {
+            supabase.from("post_bookmarks").insert(BookmarkRow(post.id, member))
+        }
+        updatePost(post.id) { it.copy(viewerBookmarked = !post.viewerBookmarked) }
+    }
+
+    fun repost(post: FeedPost) = runAction(post.id) {
+        val member = userId ?: return@runAction
+        supabase.from("post_reposts").insert(RepostRow(post.id, member))
+        mutableState.value = mutableState.value.copy(info = "Repost shared with original author attribution.")
+    }
+
+    fun comment(post: FeedPost, body: String) = runAction(post.id) {
+        val member = userId ?: return@runAction
+        val clean = body.trim()
+        require(clean.isNotEmpty() && clean.length <= 1000) { "Comment must be between 1 and 1,000 characters." }
+        supabase.from("post_comments").insert(NewComment(post.id, member, clean))
+        updatePost(post.id) { it.copy(commentCount = it.commentCount + 1) }
+        loadComments(post)
+    }
+
+    fun loadComments(post: FeedPost) {
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(loadingComments = true, comments = emptyList())
+            try {
+                val comments = supabase.postgrest.rpc(
+                    "get_post_comments",
+                    buildJsonObject { put("target_post_id", post.id); put("page_size", 50) },
+                ).decodeList<PostComment>()
+                mutableState.value = mutableState.value.copy(loadingComments = false, comments = comments)
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(loadingComments = false, error = error.message ?: "Could not load comments.")
+            }
+        }
+    }
+
+    private fun runAction(postId: String, action: suspend () -> Unit) {
+        viewModelScope.launch {
+            try { action() }
+            catch (error: Exception) { mutableState.value = mutableState.value.copy(error = error.message ?: "That action could not be completed.") }
+        }
+    }
+
+    private fun updatePost(postId: String, transform: (FeedPost) -> FeedPost) {
+        mutableState.value = mutableState.value.copy(posts = mutableState.value.posts.map { if (it.id == postId) transform(it) else it })
+    }
+}

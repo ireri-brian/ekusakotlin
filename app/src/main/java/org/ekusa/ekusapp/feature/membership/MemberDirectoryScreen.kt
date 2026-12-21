@@ -1,0 +1,66 @@
+package org.ekusa.ekusapp.feature.membership
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+@Composable
+fun MemberDirectoryScreen(viewModel: MemberDirectoryViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 24.dp)) {
+        Text("Find your community", style = MaterialTheme.typography.headlineSmall)
+        Text("Search EKUSA members by name, username, course, or year.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
+        OutlinedTextField(
+            value = state.query,
+            onValueChange = viewModel::search,
+            label = { Text("Search members") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        when {
+            state.loading -> CircularProgressIndicator(modifier = Modifier.padding(top = 24.dp))
+            state.error != null -> Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 16.dp))
+            state.query.length < 2 -> Text("Enter at least two characters to search.", modifier = Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium)
+            state.members.isEmpty() -> Text("No members found.", modifier = Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium)
+            else -> LazyColumn(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                items(state.members, key = MemberProfile::id) { member -> MemberRow(member, onFollow = { viewModel.toggleFollow(member) }) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemberRow(member: MemberProfile, onFollow: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(member.fullName, fontWeight = FontWeight.SemiBold)
+            if (member.isVerified) Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+        }
+        Text("@${member.username}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        Text("${member.courseDepartment} · Year ${member.studyYear}", style = MaterialTheme.typography.bodySmall)
+        if (!member.isSelf) {
+            Button(onClick = onFollow, modifier = Modifier.padding(top = 4.dp)) {
+                Text(when (member.followState) { "accepted" -> "Following"; "pending" -> "Requested"; else -> "Follow" })
+            }
+        }
+        HorizontalDivider(modifier = Modifier.padding(top = 12.dp))
+    }
+}

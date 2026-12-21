@@ -1,0 +1,98 @@
+package org.ekusa.ekusapp.feature.profile
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.rpc
+import io.github.jan.supabase.postgrest.query.filter.eq
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import javax.inject.Inject
+import org.ekusa.ekusapp.feature.membership.MemberProfile
+
+data class ProfileEditorState(
+    val loading: Boolean = true,
+    val saving: Boolean = false,
+    val profile: MemberProfile? = null,
+    val followRequests: List<MemberProfile> = emptyList(),
+    val error: String? = null,
+    val saved: Boolean = false,
+)
+
+@Serializable
+private data class ProfileChanges(
+    @SerialName("full_name") val fullName: String,
+    val username: String,
+    val bio: String,
+    val visibility: String,
+)
+
+@HiltViewModel
+class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseClient) : ViewModel() {
+    private val mutableState = MutableStateFlow(ProfileEditorState())
+    val state: StateFlow<ProfileEditorState> = mutableState.asStateFlow()
+    private var memberId: String? = null
+
+    fun load(id: String) {
+        if (id.isBlank() || memberId == id) return
+        memberId = id
+        viewModelScope.launch {
+            try {
+                val profile = supabase.from("profiles").select {
+                    filter { eq("id", id) }
+                }.decodeSingle<MemberProfile>()
+                val requests = supabase.postgrest.rpc("get_follow_requests").decodeList<MemberProfile>()
+                mutableState.value = ProfileEditorState(loading = false, profile = profile, followRequests = requests)
+            } catch (error: Exception) {
+                mutableState.value = ProfileEditorState(loading = false, error = error.message ?: "Could not load your profile.")
+            }
+        }
+    }
+
+    fun respondToRequest(request: MemberProfile, accept: Boolean) {
+        viewModelScope.launch {
+            try {
+                supabase.postgrest.rpc(
+                    "respond_follow_request",
+                    buildJsonObject { put("requester_id", request.id); put("accept_request", accept) },
+                )
+                mutableState.value = mutableState.value.copy(followRequests = mutableState.value.followRequests.filterNot { it.id == request.id })
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not respond to follow request.")
+            }
+        }
+    }
+
+    fun save(fullName: String, username: String, bio: String, visibility: String) {
+        val id = memberId ?: return
+        val cleanUsername = username.trim().lowercase()
+        val old = mutableState.value.profile ?: return
+        if (fullName.trim().length !in 2..100 || !cleanUsername.matches(Regex("^[a-z0-9_]{3,30}$")) || bio.length > 500) {
+            mutableState.value = mutableState.value.copy(error = "Check your name, username, and bio. Username uses 3–30 letters, numbers, or underscores.")
+            return
+        }
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(saving = true, error = null, saved = false)
+            try {
+                supabase.from("profiles").update(ProfileChanges(fullName.trim(), cleanUsername, bio.trim(), visibility)) {
+                    filter { eq("id", id) }
+                }
+                mutableState.value = mutableState.value.copy(
+                    saving = false,
+                    saved = true,
+                    profile = old.copy(fullName = fullName.trim(), username = cleanUsername, bio = bio.trim(), visibility = visibility),
+                )
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(saving = false, error = error.message ?: "Could not save profile.")
+            }
+        }
+    }
+}

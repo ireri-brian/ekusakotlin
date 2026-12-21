@@ -1,0 +1,147 @@
+package org.ekusa.ekusapp.feature.announcements
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.rpc
+import io.github.jan.supabase.postgrest.query.filter.eq
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.time.Instant
+import javax.inject.Inject
+
+data class AnnouncementState(
+    val loading: Boolean = true,
+    val saving: Boolean = false,
+    val announcements: List<Announcement> = emptyList(),
+    val permissions: AnnouncementPermissions = AnnouncementPermissions(false, false, false),
+    val selectedId: String? = null,
+    val comments: List<AnnouncementComment> = emptyList(),
+    val readers: List<AnnouncementReader> = emptyList(),
+    val error: String? = null,
+    val info: String? = null,
+)
+
+@HiltViewModel
+class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseClient) : ViewModel() {
+    private val mutableState = MutableStateFlow(AnnouncementState())
+    val state: StateFlow<AnnouncementState> = mutableState.asStateFlow()
+
+    init { refresh() }
+
+    fun refresh() {
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(loading = true, error = null)
+            try {
+                val permissions = supabase.postgrest.rpc("get_announcement_permissions").decodeSingle<AnnouncementPermissions>()
+                val items = supabase.postgrest.rpc("get_announcements").decodeList<Announcement>()
+                mutableState.value = mutableState.value.copy(loading = false, permissions = permissions, announcements = items)
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(loading = false, error = error.message ?: "Could not load announcements.")
+            }
+        }
+    }
+
+    fun publish(title: String, body: String, category: String, scheduledText: String, eventText: String, location: String) {
+        val schedule = parseInstant(scheduledText)
+        val event = parseInstant(eventText)
+        if (title.trim().length !in 3..150 || body.trim().isEmpty() || body.length > 12000 || (scheduledText.isNotBlank() && schedule == null) || (eventText.isNotBlank() && event == null)) {
+            mutableState.value = mutableState.value.copy(error = "Check the title, body, and ISO-8601 UTC schedule/event times.")
+            return
+        }
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(saving = true, error = null, info = null)
+            try {
+                supabase.postgrest.rpc("create_announcement", buildJsonObject {
+                    put("announcement_title", title.trim())
+                    put("announcement_body", body.trim())
+                    put("category_code", category)
+                    if (schedule == null) put("schedule_time", JsonNull) else put("schedule_time", schedule)
+                    if (event == null) put("event_time", JsonNull) else put("event_time", event)
+                    put("location_text", location.trim())
+                })
+                mutableState.value = mutableState.value.copy(saving = false, info = "Announcement submitted.")
+                refresh()
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(saving = false, error = error.message ?: "Could not publish announcement.")
+            }
+        }
+    }
+
+    fun markRead(item: Announcement) {
+        if (item.viewerHasRead) return
+        val member = supabase.auth.currentSessionOrNull()?.user?.id ?: return
+        viewModelScope.launch {
+            try {
+                supabase.from("announcement_views").insert(AnnouncementView(item.id, member))
+                mutableState.value = mutableState.value.copy(announcements = mutableState.value.announcements.map { if (it.id == item.id) it.copy(viewerHasRead = true) else it })
+            } catch (_: Exception) {
+                // A duplicate view row is expected when a member opens the same announcement again.
+            }
+        }
+    }
+
+    fun loadComments(item: Announcement) {
+        mutableState.value = mutableState.value.copy(selectedId = item.id, comments = emptyList(), readers = emptyList())
+        viewModelScope.launch {
+            try {
+                val comments = supabase.from("announcement_comments").select {
+                    filter { eq("announcement_id", item.id) }
+                    order("created_at")
+                    limit(100)
+                }.decodeList<AnnouncementComment>()
+                mutableState.value = mutableState.value.copy(comments = comments)
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not load comments.")
+            }
+        }
+    }
+
+    fun comment(item: Announcement, body: String) {
+        val member = supabase.auth.currentSessionOrNull()?.user?.id ?: return
+        val text = body.trim()
+        if (text.isEmpty() || text.length > 1000) return
+        viewModelScope.launch {
+            try {
+                supabase.from("announcement_comments").insert(NewAnnouncementComment(item.id, member, text))
+                loadComments(item)
+                refresh()
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not post comment.")
+            }
+        }
+    }
+
+    fun togglePinned(item: Announcement) {
+        viewModelScope.launch {
+            try {
+                supabase.postgrest.rpc("set_announcement_pinned", buildJsonObject {
+                    put("target_id", item.id); put("should_pin", item.pinnedAt == null)
+                })
+                refresh()
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not update pin.")
+            }
+        }
+    }
+
+    fun loadReaders(item: Announcement) {
+        viewModelScope.launch {
+            try {
+                val readers = supabase.postgrest.rpc("get_announcement_readership", buildJsonObject { put("target_id", item.id) }).decodeList<AnnouncementReader>()
+                mutableState.value = mutableState.value.copy(selectedId = item.id, readers = readers)
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not load readership.")
+            }
+        }
+    }
+
+    private fun parseInstant(value: String): String? = if (value.isBlank()) null else runCatching { Instant.parse(value.trim()).toString() }.getOrNull()
+}
