@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -31,13 +33,19 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var commentTarget by remember { mutableStateOf<FeedPost?>(null) }
     var commentText by remember { mutableStateOf("") }
+    var reportTarget by remember { mutableStateOf<FeedPost?>(null) }
+    var appealTarget by remember { mutableStateOf<FeedPost?>(null) }
+    var showAppeals by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 20.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("Connect", style = MaterialTheme.typography.headlineSmall)
                 Text("Recent posts from your community", style = MaterialTheme.typography.bodyMedium)
             }
-            TextButton(onClick = viewModel::refresh) { Text("Refresh") }
+            Row {
+                TextButton(onClick = { showAppeals = true; viewModel.loadMyAppeals() }) { Text("My appeals") }
+                TextButton(onClick = viewModel::refresh) { Text("Refresh") }
+            }
         }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp)) }
         state.info?.let { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp)) }
@@ -54,6 +62,9 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
                         onBookmark = { viewModel.toggleBookmark(post) },
                         onRepost = { viewModel.repost(post) },
                         onComment = { commentTarget = post; commentText = ""; viewModel.loadComments(post) },
+                        ownPost = viewModel.isOwnPost(post),
+                        onReport = { reportTarget = post },
+                        onAppeal = { appealTarget = post },
                     )
                 }
             item {
@@ -90,10 +101,78 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
             dismissButton = { TextButton(onClick = { commentTarget = null }) { Text("Close") } },
         )
     }
+
+    reportTarget?.let { post ->
+        var reason by remember(post.id) { mutableStateOf("spam") }
+        var explanation by remember(post.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { reportTarget = null },
+            title = { Text("Report post") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Choose the closest reason. Reports are reviewed by EKUSA moderators.", style = MaterialTheme.typography.bodySmall)
+                    listOf("spam", "harassment", "hate", "nudity", "violence", "misinformation", "other").chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { code -> FilterChip(selected = reason == code, onClick = { reason = code }, label = { Text(code.replaceFirstChar(Char::uppercase)) }) }
+                        }
+                    }
+                    OutlinedTextField(explanation, { explanation = it.take(1000) }, label = { Text("Optional details") }, minLines = 2, maxLines = 4)
+                }
+            },
+            confirmButton = { Button(enabled = !state.saving, onClick = { viewModel.reportPost(post, reason, explanation); reportTarget = null }) { Text("Submit report") } },
+            dismissButton = { TextButton(onClick = { reportTarget = null }) { Text("Cancel") } },
+        )
+    }
+
+    appealTarget?.let { post ->
+        var reason by remember(post.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { appealTarget = null },
+            title = { Text("Appeal post decision") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Explain why this post should be restored. The reason must be 10–1,000 characters.")
+                    OutlinedTextField(reason, { reason = it.take(1000) }, label = { Text("Appeal reason") }, minLines = 3, maxLines = 6)
+                }
+            },
+            confirmButton = { Button(enabled = !state.saving && reason.trim().length in 10..1000, onClick = { viewModel.appealPost(post, reason); appealTarget = null }) { Text("Submit appeal") } },
+            dismissButton = { TextButton(onClick = { appealTarget = null }) { Text("Cancel") } },
+        )
+    }
+
+    if (showAppeals) {
+        AlertDialog(
+            onDismissRequest = { showAppeals = false },
+            title = { Text("My appeals") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.saving && state.myAppeals.isEmpty()) CircularProgressIndicator()
+                    else if (state.myAppeals.isEmpty()) Text("You have no appeals.")
+                    else state.myAppeals.forEach { appeal ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(if (appeal.postId != null) "Post appeal · ${appeal.state}" else "Suspension appeal · ${appeal.state}", fontWeight = FontWeight.SemiBold)
+                            Text(appeal.reason, style = MaterialTheme.typography.bodySmall)
+                            appeal.resolutionNote?.takeIf(String::isNotBlank)?.let { Text("Moderator: $it", style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAppeals = false }) { Text("Close") } },
+        )
+    }
 }
 
 @Composable
-private fun FeedPostCard(post: FeedPost, onLike: () -> Unit, onBookmark: () -> Unit, onRepost: () -> Unit, onComment: () -> Unit) {
+private fun FeedPostCard(
+    post: FeedPost,
+    onLike: () -> Unit,
+    onBookmark: () -> Unit,
+    onRepost: () -> Unit,
+    onComment: () -> Unit,
+    ownPost: Boolean,
+    onReport: () -> Unit,
+    onAppeal: () -> Unit,
+) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -102,11 +181,21 @@ private fun FeedPostCard(post: FeedPost, onLike: () -> Unit, onBookmark: () -> U
             }
             Text("@${post.username} · ${post.createdAt.take(10)}", style = MaterialTheme.typography.bodySmall)
             Text(post.body, style = MaterialTheme.typography.bodyLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                TextButton(onClick = onLike) { Text("${if (post.viewerLiked) "Liked" else "Like"} · ${post.likeCount}") }
-                TextButton(onClick = onComment) { Text("Comment · ${post.commentCount}") }
-                TextButton(onClick = onRepost) { Text("Repost") }
-                TextButton(onClick = onBookmark) { Text(if (post.viewerBookmarked) "Saved" else "Save") }
+            if (post.moderationState != "visible") {
+                Text(
+                    if (post.moderationState == "hidden") "This post is hidden while moderators review it." else "This post was removed by a moderator.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (ownPost) TextButton(onClick = onAppeal) { Text("Appeal this decision") }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TextButton(onClick = onLike) { Text("${if (post.viewerLiked) "Liked" else "Like"} · ${post.likeCount}") }
+                    TextButton(onClick = onComment) { Text("Comment · ${post.commentCount}") }
+                    TextButton(onClick = onRepost) { Text("Repost") }
+                    TextButton(onClick = onBookmark) { Text(if (post.viewerBookmarked) "Saved" else "Save") }
+                    if (!ownPost) TextButton(onClick = onReport) { Text("Report") }
+                }
             }
         }
     }

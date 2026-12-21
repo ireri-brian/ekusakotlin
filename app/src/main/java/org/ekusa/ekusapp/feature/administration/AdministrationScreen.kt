@@ -37,6 +37,8 @@ fun AdministrationScreen(onBack: () -> Unit, viewModel: AdministrationViewModel)
     var editingPosition by remember { mutableStateOf<AdminPosition?>(null) }
     var positionName by remember { mutableStateOf("") }
     var positionDescription by remember { mutableStateOf("") }
+    var suspensionAppealOpen by remember { mutableStateOf(false) }
+    var thresholdText by remember(state.reportThreshold) { mutableStateOf(state.reportThreshold.toString()) }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
@@ -57,6 +59,7 @@ fun AdministrationScreen(onBack: () -> Unit, viewModel: AdministrationViewModel)
                     Text("Account suspended", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
                     Text(state.capabilities.suspensionReason.orEmpty())
                     Text("Access returns after ${state.capabilities.suspensionEndsAt.orEmpty().take(10)}.", style = MaterialTheme.typography.bodySmall)
+                    if (state.activeSuspensionId != null) TextButton(onClick = { suspensionAppealOpen = true }) { Text("Appeal suspension") }
                 }
             }
         }
@@ -148,6 +151,61 @@ fun AdministrationScreen(onBack: () -> Unit, viewModel: AdministrationViewModel)
                 }
             }
         }
+
+        if (state.capabilities.canReviewReports) {
+            Text("Moderation", style = MaterialTheme.typography.titleLarge)
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Automatic hiding", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Hide a post after this many distinct members report it. Moderators can restore or remove it after review.", style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = thresholdText,
+                            onValueChange = { thresholdText = it.filter(Char::isDigit).take(2) },
+                            label = { Text("Report threshold (2–20)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(enabled = !state.saving, onClick = { viewModel.saveReportThreshold(thresholdText) }) { Text("Save") }
+                    }
+                }
+            }
+            Text("Open reports (${state.reportQueue.size})", style = MaterialTheme.typography.titleMedium)
+            if (state.reportQueue.isEmpty()) Text("No open reports.", style = MaterialTheme.typography.bodySmall)
+            state.reportQueue.forEach { report ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("${report.reasonCode.replaceFirstChar(Char::uppercase)} · ${report.openReportCount} open report(s)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("Reported by ${report.reporterName} (@${report.reporterUsername})", style = MaterialTheme.typography.bodySmall)
+                        Text("Post by ${report.postAuthorName} · ${report.moderationState}", style = MaterialTheme.typography.bodySmall)
+                        Text(report.postBody, style = MaterialTheme.typography.bodyMedium)
+                        if (report.explanation.isNotBlank()) Text("Report details: ${report.explanation}", style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            TextButton(enabled = !state.saving, onClick = { viewModel.reviewPost(report, "restore") }) { Text("Restore") }
+                            TextButton(enabled = !state.saving, onClick = { viewModel.reviewPost(report, "keep_hidden") }) { Text("Keep hidden") }
+                            TextButton(enabled = !state.saving, onClick = { viewModel.reviewPost(report, "remove") }) { Text("Remove") }
+                        }
+                    }
+                }
+            }
+            Text("Open appeals (${state.appealQueue.size})", style = MaterialTheme.typography.titleMedium)
+            if (state.appealQueue.isEmpty()) Text("No open appeals.", style = MaterialTheme.typography.bodySmall)
+            state.appealQueue.forEach { appeal ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("${if (appeal.postId != null) "Post" else "Suspension"} appeal · ${appeal.memberName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("@${appeal.memberUsername}", style = MaterialTheme.typography.bodySmall)
+                        appeal.postBody?.let { Text("Post: $it", style = MaterialTheme.typography.bodyMedium) }
+                        appeal.suspensionReason?.let { Text("Suspension reason: $it", style = MaterialTheme.typography.bodySmall) }
+                        Text(appeal.reason, style = MaterialTheme.typography.bodyMedium)
+                        Row {
+                            TextButton(enabled = !state.saving, onClick = { viewModel.reviewAppeal(appeal, true) }) { Text("Approve appeal") }
+                            TextButton(enabled = !state.saving, onClick = { viewModel.reviewAppeal(appeal, false) }) { Text("Deny appeal") }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     suspensionTarget?.let { member ->
@@ -198,6 +256,27 @@ fun AdministrationScreen(onBack: () -> Unit, viewModel: AdministrationViewModel)
                 }
             },
             confirmButton = { TextButton(onClick = { permissionTarget = null }) { Text("Done") } },
+        )
+    }
+
+    if (suspensionAppealOpen) {
+        var reason by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { suspensionAppealOpen = false },
+            title = { Text("Appeal account suspension") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Explain why the suspension should be lifted. The appeal is sent to authorized moderators.")
+                    OutlinedTextField(reason, { reason = it.take(1000) }, label = { Text("Appeal reason") }, minLines = 3, maxLines = 6)
+                }
+            },
+            confirmButton = {
+                Button(enabled = !state.saving && reason.trim().length in 10..1000, onClick = {
+                    viewModel.submitSuspensionAppeal(reason)
+                    suspensionAppealOpen = false
+                }) { Text("Submit appeal") }
+            },
+            dismissButton = { TextButton(onClick = { suspensionAppealOpen = false }) { Text("Cancel") } },
         )
     }
 }

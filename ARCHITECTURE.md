@@ -1,14 +1,16 @@
-# EKUSApp Foundation Proposal
+# EKUSApp Architecture and Implementation Plan
 
-**Status:** Proposed foundation for review  
-**Product:** EKUSA student community  
+**Status:** Implementation reference; Phases 1–8 are implemented locally
+
+**Product:** EKUSA student community
+
 **Tagline:** Growing Into Greatness as a Team.
 
-This document defines the initial technical foundation. It intentionally describes architecture and contracts before feature implementation. No Android or backend feature code has been created yet.
+This document records the technical foundation, security model, and phased implementation. Android and backend changes are developed locally and require their migrations to be applied before the corresponding screens can use them against Supabase.
 
 ## 1. Workspace and environment inspection
 
-The workspace currently contains only Git metadata; there is no Android project, source code, Gradle wrapper, or existing README to preserve. This supports a clean implementation. Java 17 is available. `gradle` and `adb` are not currently discoverable on PATH, so the Android SDK, emulator/device setup, and Gradle wrapper will need to be installed or generated during foundation setup. The repository has no commits yet.
+The workspace contains the Android app, Supabase migrations, and a README. The Gradle wrapper and a configured Android SDK are still unavailable in this environment, so an Android build cannot currently be run. The VPS notification worker is prepared but not deployed. Supabase migrations remain local until explicitly applied to a project.
 
 ## 2. Recommended architecture
 
@@ -115,7 +117,7 @@ Core tables and constraints:
 - **Social:** `follows` unique `(follower_id, followed_id)` and no self-follow; `posts` (author, text, visibility, comment policy, moderation state); `post_media` ordered by position with media metadata/object key; `likes`, `comments`, `bookmarks`, `reposts`; `stories`, `story_views`, `story_reactions`, `story_highlights`, and highlight items. Stories carry `expires_at`; highlight membership preserves selected expired story media according to retention policy.
 - **Messaging:** `conversations` (direct/group, creator, title, avatar key), `conversation_members` (role, joined/left, read cursor), `messages` (sender, body/type, reply reference, sent/deleted timestamps), `message_attachments`, `message_reactions`, and short-lived typing/presence state through Realtime presence rather than durable rows. Enforce one canonical direct conversation per unordered member pair, and membership before message access.
 - **Announcements:** `announcements` (category, body, scheduled/published timestamps, publisher, pinned state), `announcement_media`, `announcement_views` unique per announcement/member, and `announcement_comments`.
-- **Operations/safety:** `notifications`, `notification_preferences`, `reports` (unique reporter/content target), `moderation_events` (including report IDs that triggered automatic hiding), `appeals`, `suspensions` (start/expiry/reason/issuer), `account_deletion_requests`, `blocks`, and append-only `admin_audit_logs`.
+- **Operations/safety:** `notifications`, `notification_preferences`, `content_reports` (unique reporter/post), `moderation_events` (including report IDs that triggered automatic hiding), `moderation_appeals` (post and suspension appeals), `account_suspensions` (start/expiry/reason/issuer), `account_deletion_requests`, `member_blocks`, and append-only `admin_audit_logs`.
 
 Use foreign keys, check constraints, unique constraints, and indexes for feed ordering, username lookup, conversation membership/message time, announcement publication, unread notification lookup, and report status. Keep reposts as relationship rows so original authorship remains clear. Store media references and metadata in Postgres, never binary media.
 
@@ -162,7 +164,7 @@ Global destinations: notification centre, member directory, settings/preferences
 5. **Messaging:** direct/group conversations, realtime lifecycle, attachments, voice notes, reactions, read receipts, push integration.
 6. **Notifications:** in-app history/preferences, deduplication, quiet-hour policy, FCM delivery service. Current implementation stores notification history and preferences in Supabase and uses a VPS worker for FCM delivery; Android stores its Firebase configuration locally in the ignored `app/google-services.json` file.
 7. **Administration:** permission-gated member operations, verification, temporary suspensions, Super Administrator role and official-position management, and audit log. Implemented locally in migration `202612210007_administration.sql` with an Android admin screen; a project owner must bootstrap the first Super Administrator after applying migrations.
-8. **Moderation:** reporting threshold, hidden-content review, restore/remove, appeals, block enforcement.
+8. **Moderation:** implemented locally in migration `202612210008_moderation.sql`; includes report threshold, hidden-content review, restore/remove, post and suspension appeals, and block enforcement. Apply the migration before using these controls against Supabase.
 9. **Release hardening:** accessibility/dark mode, offline/retry behavior, RLS/security and device coverage, performance, signing/release configuration.
 
 Each phase should finish with a working vertical slice including backend policy and migration, UI states, and relevant automated checks before the next dependent feature. UI-only implementations must remain explicitly marked incomplete.

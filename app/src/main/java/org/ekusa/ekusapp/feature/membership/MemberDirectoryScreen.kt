@@ -14,6 +14,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -41,14 +42,21 @@ fun MemberDirectoryScreen(viewModel: MemberDirectoryViewModel = hiltViewModel())
             state.query.length < 2 -> Text("Enter at least two characters to search.", modifier = Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium)
             state.members.isEmpty() -> Text("No members found.", modifier = Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium)
             else -> LazyColumn(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                items(state.members, key = MemberProfile::id) { member -> MemberRow(member, onFollow = { viewModel.toggleFollow(member) }) }
+                items(state.members, key = MemberProfile::id) { member ->
+                    MemberRow(
+                        member,
+                        blocked = member.id in state.blockedMemberIds,
+                        onFollow = { viewModel.toggleFollow(member) },
+                        onBlock = { viewModel.toggleBlock(member) },
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun MemberRow(member: MemberProfile, onFollow: () -> Unit) {
+private fun MemberRow(member: MemberProfile, blocked: Boolean, onFollow: () -> Unit, onBlock: () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(member.fullName, fontWeight = FontWeight.SemiBold)
@@ -57,8 +65,11 @@ private fun MemberRow(member: MemberProfile, onFollow: () -> Unit) {
         Text("@${member.username}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         Text("${member.courseDepartment} · Year ${member.studyYear}", style = MaterialTheme.typography.bodySmall)
         if (!member.isSelf) {
-            Button(onClick = onFollow, modifier = Modifier.padding(top = 4.dp)) {
-                Text(when (member.followState) { "accepted" -> "Following"; "pending" -> "Requested"; else -> "Follow" })
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                Button(onClick = onFollow) {
+                    Text(when (member.followState) { "accepted" -> "Following"; "pending" -> "Requested"; else -> "Follow" })
+                }
+                TextButton(onClick = onBlock) { Text(if (blocked) "Unblock" else "Block") }
             }
         }
         HorizontalDivider(modifier = Modifier.padding(top = 12.dp))

@@ -26,6 +26,10 @@ data class AdministrationState(
     val positions: List<AdminPosition> = emptyList(),
     val permissions: List<AdminPermission> = emptyList(),
     val auditEntries: List<AdminAuditEntry> = emptyList(),
+    val reportQueue: List<ModerationReport> = emptyList(),
+    val appealQueue: List<ModerationAppeal> = emptyList(),
+    val reportThreshold: Int = 5,
+    val activeSuspensionId: String? = null,
     val error: String? = null,
     val info: String? = null,
 )
@@ -56,6 +60,13 @@ class AdministrationViewModel @Inject constructor(
         var positions = mutableState.value.positions
         var permissions = mutableState.value.permissions
         var auditEntries = mutableState.value.auditEntries
+        var reportQueue = mutableState.value.reportQueue
+        var appealQueue = mutableState.value.appealQueue
+        var reportThreshold = mutableState.value.reportThreshold
+        var activeSuspensionId: String? = null
+        if (capabilities.isSuspended) {
+            activeSuspensionId = supabase.postgrest.rpc("get_my_active_suspension").decodeList<ActiveSuspension>().firstOrNull()?.id
+        }
         if (capabilities.canManageRoles && capabilities.isSuperAdmin) {
             positions = supabase.postgrest.rpc("admin_list_positions").decodeList<AdminPosition>()
             permissions = supabase.postgrest.rpc("admin_get_permission_catalog").decodeList<AdminPermission>()
@@ -68,7 +79,19 @@ class AdministrationViewModel @Inject constructor(
         } else {
             auditEntries = emptyList()
         }
-        mutableState.value = mutableState.value.copy(capabilities = capabilities, positions = positions, permissions = permissions, auditEntries = auditEntries)
+        if (capabilities.canReviewReports) {
+            reportQueue = supabase.postgrest.rpc("admin_get_report_queue").decodeList<ModerationReport>()
+            appealQueue = supabase.postgrest.rpc("admin_get_appeal_queue").decodeList<ModerationAppeal>()
+            reportThreshold = supabase.postgrest.rpc("get_moderation_report_threshold").decodeSingle<Int>()
+        } else {
+            reportQueue = emptyList()
+            appealQueue = emptyList()
+        }
+        mutableState.value = mutableState.value.copy(
+            capabilities = capabilities, positions = positions, permissions = permissions, auditEntries = auditEntries,
+            reportQueue = reportQueue, appealQueue = appealQueue, reportThreshold = reportThreshold,
+            activeSuspensionId = activeSuspensionId,
+        )
     }
 
     fun searchMembers(query: String) {
@@ -184,6 +207,55 @@ class AdministrationViewModel @Inject constructor(
         })
     }
 
+    fun reviewPost(report: ModerationReport, decision: String) = runAdminAction("Post review saved.") {
+        supabase.postgrest.rpc("admin_review_post", buildJsonObject {
+            put("target_post", report.postId)
+            put("decision_code", decision)
+            put("review_note_text", "Reviewed by an EKUSA moderator")
+        })
+    }
+
+    fun reviewAppeal(appeal: ModerationAppeal, approve: Boolean) = runAdminAction(
+        if (approve) "Appeal approved." else "Appeal denied.",
+    ) {
+        supabase.postgrest.rpc("admin_review_appeal", buildJsonObject {
+            put("target_appeal", appeal.id)
+            put("should_approve", approve)
+            put("resolution_note_text", if (approve) "Approved after moderator review" else "Denied after moderator review")
+        })
+    }
+
+    fun saveReportThreshold(value: String) {
+        val threshold = value.toIntOrNull()
+        if (threshold == null || threshold !in 2..20) {
+            mutableState.value = mutableState.value.copy(error = "Automatic hiding threshold must be between 2 and 20.")
+            return
+        }
+        runAdminAction("Automatic hiding threshold updated.") {
+            supabase.postgrest.rpc("set_moderation_report_threshold", buildJsonObject { put("new_threshold", threshold) })
+        }
+    }
+
+    fun submitSuspensionAppeal(reason: String) {
+        val suspensionId = mutableState.value.activeSuspensionId ?: return
+        if (reason.trim().length !in 10..1000) {
+            mutableState.value = mutableState.value.copy(error = "Appeal reason must be 10–1,000 characters.")
+            return
+        }
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(saving = true, error = null, info = null)
+            try {
+                supabase.postgrest.rpc("submit_suspension_appeal", buildJsonObject {
+                    put("target_suspension", suspensionId)
+                    put("reason_text", reason.trim())
+                })
+                mutableState.value = mutableState.value.copy(saving = false, info = "Suspension appeal submitted for review.")
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(saving = false, error = error.message ?: "Could not submit suspension appeal.")
+            }
+        }
+    }
+
     private fun runAdminAction(successMessage: String, action: suspend () -> Unit) {
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(saving = true, error = null, info = null)
@@ -199,3 +271,10 @@ class AdministrationViewModel @Inject constructor(
         }
     }
 }
+
+@kotlinx.serialization.Serializable
+private data class ActiveSuspension(
+    @kotlinx.serialization.SerialName("suspension_id") val id: String,
+    val reason: String = "",
+    @kotlinx.serialization.SerialName("ends_at") val endsAt: String? = null,
+)

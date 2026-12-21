@@ -18,6 +18,18 @@ data class FeedPost(
     @SerialName("comment_count") val commentCount: Long,
     @SerialName("viewer_liked") val viewerLiked: Boolean,
     @SerialName("viewer_bookmarked") val viewerBookmarked: Boolean,
+    @SerialName("moderation_state") val moderationState: String = "visible",
+)
+
+@Serializable
+data class MemberAppeal(
+    @SerialName("appeal_id") val id: String,
+    @SerialName("post_id") val postId: String? = null,
+    @SerialName("suspension_id") val suspensionId: String? = null,
+    val reason: String,
+    val state: String,
+    @SerialName("submitted_at") val submittedAt: String,
+    @SerialName("resolution_note") val resolutionNote: String? = null,
 )
 
 @Serializable

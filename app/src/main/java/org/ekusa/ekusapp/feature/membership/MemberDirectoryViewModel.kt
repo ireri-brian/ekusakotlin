@@ -23,6 +23,7 @@ data class DirectoryUiState(
     val query: String = "",
     val loading: Boolean = false,
     val members: List<MemberProfile> = emptyList(),
+    val blockedMemberIds: Set<String> = emptySet(),
     val error: String? = null,
 )
 
@@ -33,11 +34,31 @@ private data class FollowChange(
     val state: String,
 )
 
+@Serializable
+private data class BlockedMemberRow(
+    @SerialName("blocked_member_id") val id: String,
+    @SerialName("full_name") val fullName: String = "",
+    val username: String = "",
+)
+
 @HiltViewModel
 class MemberDirectoryViewModel @Inject constructor(private val supabase: SupabaseClient) : ViewModel() {
     private val mutableState = MutableStateFlow(DirectoryUiState())
     val state: StateFlow<DirectoryUiState> = mutableState.asStateFlow()
     private var searchJob: Job? = null
+
+    init { refreshBlockedMembers() }
+
+    private fun refreshBlockedMembers() {
+        viewModelScope.launch {
+            try {
+                val rows = supabase.postgrest.rpc("get_my_blocked_members").decodeList<BlockedMemberRow>()
+                mutableState.value = mutableState.value.copy(blockedMemberIds = rows.mapTo(linkedSetOf(), BlockedMemberRow::id))
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not load blocked members.")
+            }
+        }
+    }
 
     fun search(query: String) {
         mutableState.value = mutableState.value.copy(query = query, error = null)
@@ -77,6 +98,24 @@ class MemberDirectoryViewModel @Inject constructor(private val supabase: Supabas
                 mutableState.value = mutableState.value.copy(members = mutableState.value.members.map { if (it.id == member.id) it.copy(followState = next) else it })
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(error = error.message ?: "Could not update follow status.")
+            }
+        }
+    }
+
+    fun toggleBlock(member: MemberProfile) {
+        if (member.isSelf) return
+        val currentlyBlocked = member.id in mutableState.value.blockedMemberIds
+        viewModelScope.launch {
+            try {
+                supabase.postgrest.rpc(
+                    if (currentlyBlocked) "unblock_member" else "block_member",
+                    buildJsonObject { put("target_member", member.id) },
+                )
+                val blocked = mutableState.value.blockedMemberIds.toMutableSet()
+                if (currentlyBlocked) blocked.remove(member.id) else blocked.add(member.id)
+                mutableState.value = mutableState.value.copy(blockedMemberIds = blocked, error = null)
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not update block status.")
             }
         }
     }

@@ -24,6 +24,7 @@ data class SocialFeedState(
     val saving: Boolean = false,
     val posts: List<FeedPost> = emptyList(),
     val comments: List<PostComment> = emptyList(),
+    val myAppeals: List<MemberAppeal> = emptyList(),
     val loadingComments: Boolean = false,
     val error: String? = null,
     val info: String? = null,
@@ -46,13 +47,13 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
 
     init { refresh() }
 
-    fun refresh() {
+    fun refresh(infoMessage: String? = null) {
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(loading = true, error = null)
             try {
                 userId = supabase.auth.currentSessionOrNull()?.user?.id
                 val posts = supabase.postgrest.rpc("get_social_feed").decodeList<FeedPost>()
-                mutableState.value = mutableState.value.copy(loading = false, loadingMore = false, hasMore = posts.size == 25, posts = posts, info = null)
+                mutableState.value = mutableState.value.copy(loading = false, loadingMore = false, hasMore = posts.size == 25, posts = posts, info = infoMessage)
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(loading = false, error = error.message ?: "Could not load the feed.")
             }
@@ -151,6 +152,83 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
         }
     }
 
+    fun isOwnPost(post: FeedPost): Boolean = post.authorId == (userId ?: supabase.auth.currentSessionOrNull()?.user?.id)
+
+    fun reportPost(post: FeedPost, reasonCode: String, explanation: String) {
+        val cleanExplanation = explanation.trim()
+        if (cleanExplanation.length > 1000) {
+            mutableState.value = mutableState.value.copy(error = "Report details must be at most 1,000 characters.")
+            return
+        }
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(saving = true, error = null, info = null)
+            try {
+                val result = supabase.postgrest.rpc("submit_post_report", buildJsonObject {
+                    put("target_post", post.id)
+                    put("reason_code", reasonCode)
+                    put("explanation_text", cleanExplanation)
+                }).decodeSingle<ReportResult>()
+                mutableState.value = mutableState.value.copy(saving = false)
+                refresh(if (result.postWasHidden) "Report received. The post was hidden for moderator review." else "Report received for moderator review.")
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(saving = false, error = error.message ?: "Could not submit report.")
+            }
+        }
+    }
+
+    fun appealPost(post: FeedPost, reason: String) {
+        val cleanReason = reason.trim()
+        if (cleanReason.length !in 10..1000) {
+            mutableState.value = mutableState.value.copy(error = "Appeal reason must be 10–1,000 characters.")
+            return
+        }
+        runModerationAction("Appeal submitted for review.") {
+            supabase.postgrest.rpc("submit_post_appeal", buildJsonObject {
+                put("target_post", post.id)
+                put("reason_text", cleanReason)
+            })
+        }
+    }
+
+    fun appealSuspension(suspensionId: String, reason: String) {
+        val cleanReason = reason.trim()
+        if (cleanReason.length !in 10..1000) {
+            mutableState.value = mutableState.value.copy(error = "Appeal reason must be 10–1,000 characters.")
+            return
+        }
+        runModerationAction("Suspension appeal submitted for review.") {
+            supabase.postgrest.rpc("submit_suspension_appeal", buildJsonObject {
+                put("target_suspension", suspensionId)
+                put("reason_text", cleanReason)
+            })
+        }
+    }
+
+    fun loadMyAppeals() {
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(saving = true, error = null)
+            try {
+                val appeals = supabase.postgrest.rpc("get_my_moderation_appeals").decodeList<MemberAppeal>()
+                mutableState.value = mutableState.value.copy(saving = false, myAppeals = appeals)
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(saving = false, error = error.message ?: "Could not load appeals.")
+            }
+        }
+    }
+
+    private fun runModerationAction(successMessage: String, action: suspend () -> Unit) {
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(saving = true, error = null, info = null)
+            try {
+                action()
+                mutableState.value = mutableState.value.copy(saving = false)
+                refresh(successMessage)
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(saving = false, error = error.message ?: "Could not complete the moderation action.")
+            }
+        }
+    }
+
     private fun runAction(postId: String, action: suspend () -> Unit) {
         viewModelScope.launch {
             try { action() }
@@ -162,3 +240,9 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
         mutableState.value = mutableState.value.copy(posts = mutableState.value.posts.map { if (it.id == postId) transform(it) else it })
     }
 }
+
+@Serializable
+private data class ReportResult(
+    @SerialName("report_id") val reportId: String,
+    @SerialName("post_was_hidden") val postWasHidden: Boolean,
+)
