@@ -75,6 +75,10 @@ After Gradle wrapper and Android SDK are installed:
 
 On Windows use `gradlew.bat :app:assembleDebug`. The initial scaffold does not represent production backend or media upload integration as complete.
 
+## GitHub Actions APK build
+
+`.github/workflows/android-build.yml` builds a debug APK on pushes, pull requests, and manual runs. It provisions JDK 17, Gradle 9.3.1, and Android SDK Platform 37 on the GitHub-hosted runner, then uploads the APK as a workflow artifact for 14 days. No Android SDK is installed on the development PC, and the debug build does not require Supabase or release-signing secrets. After pushing the repository, open **Actions → Android debug APK → latest run → Artifacts** to download the APK.
+
 ## Release build
 
 Release builds enable code and resource optimization. Configure a private upload keystore through environment variables or user-local Gradle properties; release packaging fails when the signing values are missing. The keystore and passwords must stay outside the repository.
