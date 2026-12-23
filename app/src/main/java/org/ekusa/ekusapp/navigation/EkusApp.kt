@@ -16,7 +16,6 @@ import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.Icon
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -61,6 +60,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import org.ekusa.ekusapp.MainActivity
 import org.ekusa.ekusapp.BuildConfig
+import org.ekusa.ekusapp.core.design.EkusLoadingIndicator
 
 private data class Destination(val route: String, val label: String, val icon: ImageVector)
 
@@ -89,7 +89,7 @@ fun EkusApp() {
         }
     }
     when {
-        authState.loading -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { CircularProgressIndicator() }
+        authState.loading -> EkusLoadingIndicator()
         !authState.signedIn -> AuthScreen(
             authState.copy(info = activity?.pendingAuthMessage ?: authState.info),
             authViewModel,
