@@ -2,6 +2,8 @@ package org.ekusa.ekusapp.feature.posts
 
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import org.ekusa.ekusapp.core.design.CreateSpark
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,7 +34,7 @@ import org.ekusa.ekusapp.feature.status.InstantComposer
 @Composable
 fun CreatePostScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var mode by rememberSaveable { mutableStateOf("post") }
+    var mode by rememberSaveable { mutableStateOf("choose") }
     var body by rememberSaveable { mutableStateOf("") }
     var visibility by rememberSaveable { mutableStateOf("public") }
     var comments by rememberSaveable { mutableStateOf("everyone") }
@@ -62,15 +64,26 @@ fun CreatePostScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
                     viewModel.createPost(body, visibility, comments, photo?.let(Uri::parse))
                 }) { Text(if (state.saving) "Posting…" else "Post") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = mode == "post", onClick = { mode = "post" }, label = { Text("Post") },
-                leadingIcon = { Icon(Icons.Outlined.Edit, null) })
-            FilterChip(selected = mode == "instant", onClick = { mode = "instant" }, label = { Text("Instant") },
-                leadingIcon = { Icon(Icons.Outlined.Bolt, null) })
+        if (mode == "choose") {
+            Box(Modifier.fillMaxWidth().height(136.dp).clip(RoundedCornerShape(26.dp))
+                .background(Brush.linearGradient(EkusBrandColors.loginGradient)).padding(18.dp)) {
+                CreateSpark(Modifier.align(Alignment.CenterEnd).size(94.dp), Color.White, active = true)
+                Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(.64f)) {
+                    Text("CREATE STUDIO", color = Color.White.copy(alpha = .8f), style = MaterialTheme.typography.labelSmall)
+                    Text("Share your moment", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                }
+            }
+            Text("What would you like to share?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            CreationChoice("Community post", "Text and photos for your feed", Icons.Outlined.Edit,
+                MaterialTheme.colorScheme.primaryContainer) { mode = "post" }
+            CreationChoice("Instant story", "A photo that lasts 24 hours", Icons.Outlined.Bolt,
+                MaterialTheme.colorScheme.tertiaryContainer) { mode = "instant" }
+        } else {
+            TextButton(onClick = { mode = "choose" }) { Text("Creation options") }
         }
         if (mode == "instant") {
             InstantComposer()
-        } else {
+        } else if (mode == "post") {
             Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -128,4 +141,22 @@ fun CreatePostScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
     }
     if (editingPhoto) FullScreenPhotoEditor(initial = photo?.let(Uri::parse),
         onDone = { photo = it.toString(); editingPhoto = false }, onClose = { editingPhoto = false })
+}
+
+@Composable
+private fun CreationChoice(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
+    color: Color, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Row(Modifier.fillMaxWidth().clip(shape).background(color).clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall)
+        }
+        Text("→", style = MaterialTheme.typography.titleLarge)
+    }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddBox
@@ -201,7 +202,11 @@ private fun MainNavigation(
                         },
                         icon = {
                             val scale by animateFloatAsState(if (currentRoute == destination.route) 1.12f else 1f, label = "Navigation icon")
-                            Icon(destination.icon, contentDescription = destination.label,
+                            if (destination.route == "create") {
+                                org.ekusa.ekusapp.core.design.CreateSpark(
+                                    Modifier.size(26.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+                                    androidx.compose.material3.LocalContentColor.current, currentRoute == destination.route)
+                            } else Icon(destination.icon, contentDescription = destination.label,
                                 modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
                         },
                         label = { Text(destination.label) },
