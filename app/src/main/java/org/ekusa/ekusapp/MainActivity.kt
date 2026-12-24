@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.ekusa.ekusapp.navigation.EkusApp
+import org.ekusa.ekusapp.core.update.UpdateNotice
 import org.ekusa.ekusapp.core.design.EkusTheme
 import org.ekusa.ekusapp.core.design.EkusLoadingIndicator
 import androidx.compose.foundation.background
@@ -44,6 +45,7 @@ class MainActivity : ComponentActivity() {
                 }
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     EkusApp()
+                    if (!showingLaunch) UpdateNotice()
                     if (showingLaunch) {
                         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                             EkusLoadingIndicator(message = "Growing into greatness")

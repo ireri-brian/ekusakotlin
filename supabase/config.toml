@@ -27,3 +27,7 @@ enable_signup = true
 double_confirm_changes = true
 enable_confirmations = true
 secure_password_change = true
+
+[functions.media-images]
+# The function validates each bearer token with auth.getUser().
+verify_jwt = false

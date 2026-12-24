@@ -106,7 +106,11 @@ class ImageStore @Inject constructor(
     private suspend fun fetchBitmap(query: String): Bitmap? = withContext(Dispatchers.IO) {
         val request = connection(query)
         try {
-            check(request.responseCode in 200..299) { "Image could not be loaded (HTTP ${request.responseCode})." }
+            val status = request.responseCode
+            if (status !in 200..299) {
+                android.util.Log.w("ImageStore", "Media download failed: HTTP $status")
+                return@withContext null
+            }
             val bytes = request.inputStream.use { it.readBytes() }
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)

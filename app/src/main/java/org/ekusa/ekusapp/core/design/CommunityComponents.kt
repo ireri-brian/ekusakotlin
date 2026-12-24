@@ -23,27 +23,31 @@ import androidx.compose.ui.geometry.Offset
 fun CommunityHero(onConnect: () -> Unit, onEvents: () -> Unit, updates: List<String> = emptyList(), interests: Set<String> = emptySet()) {
     val pager = rememberPagerState(pageCount = { 3 })
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(Brush.linearGradient(EkusBrandColors.loginGradient)).padding(22.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.horizontalGradient(EkusBrandColors.loginGradient)).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         HorizontalPager(state = pager) { page ->
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(listOf("EKUSA COMMUNITY", "CAMPUS UPDATES", "YOUR INTERESTS")[page], color = Color.White.copy(alpha = .85f), style = MaterialTheme.typography.labelMedium)
-                Text(listOf("Welcome to your campus", updates.firstOrNull() ?: "Campus news", interests.firstOrNull() ?: "Explore your community")[page],
-                    color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2)
-                Text(listOf("News, people and events from your association.", updates.getOrNull(1) ?: "See the latest announcements.",
-                    interests.joinToString().ifBlank { "Choose interests in Settings." })[page], color = Color.White, maxLines = 2)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(listOf("EKUSA COMMUNITY", "CAMPUS UPDATES", "YOUR INTERESTS")[page],
+                        color = Color.White.copy(alpha = .85f), style = MaterialTheme.typography.labelSmall)
+                    Text(listOf("Welcome to your campus", updates.firstOrNull() ?: "Campus news",
+                        interests.firstOrNull() ?: "Explore your community")[page],
+                        color = Color.White, style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                TextButton(onClick = if (page == 1) onEvents else onConnect,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
+                    Text(if (page == 1) "Events" else "Explore")
+                }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(3) { index -> Box(Modifier.size(7.dp).background(Color.White.copy(alpha = if (index == pager.currentPage) 1f else .45f),
+        Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            repeat(3) { index -> Box(Modifier.size(5.dp).background(
+                Color.White.copy(alpha = if (index == pager.currentPage) 1f else .45f),
                 androidx.compose.foundation.shape.CircleShape)) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onConnect, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text("Explore feed") }
-            TextButton(onClick = onEvents, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text("Campus events") }
         }
     }
 }

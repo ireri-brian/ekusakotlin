@@ -35,8 +35,10 @@ android {
         applicationId = "org.ekusa.ekusapp"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = providers.gradleProperty("appVersionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("appVersionName").orNull ?: "0.1.0"
+        buildConfigField("String", "BUILD_REVISION", "\""+(providers.gradleProperty("buildRevision").orNull ?: "local")+"\"")
+        buildConfigField("String", "UPDATE_REPOSITORY", "\""+(providers.gradleProperty("updateRepository").orNull ?: "ireri-brian/ekusakotlin")+"\"")
         buildConfigField("String", "SUPABASE_URL", "\"${providers.gradleProperty("supabaseUrl").orNull ?: ""}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${providers.gradleProperty("supabaseAnonKey").orNull ?: ""}\"")
     }

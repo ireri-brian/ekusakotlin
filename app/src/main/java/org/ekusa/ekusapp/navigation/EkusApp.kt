@@ -427,6 +427,7 @@ private fun AccountScreen(userId: String, email: String, onSignOut: () -> Unit, 
                                 onClick = { ThemePreference.appearance(context, newWallpaper = wallpaper) }, label = { Text(wallpaper) })
                         }
                     }
+                    org.ekusa.ekusapp.core.update.AppVersionSettings()
                     androidx.compose.material3.TextButton(onClick = onInterests) { Text("Personalize interests") }
                 }
             }
