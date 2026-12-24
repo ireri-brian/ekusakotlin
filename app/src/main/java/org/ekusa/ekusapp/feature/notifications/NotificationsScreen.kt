@@ -157,6 +157,7 @@ fun NotificationsScreen(onBack: () -> Unit, viewModel: NotificationViewModel = h
         }
     }
 }
+}
 
 @Composable
 private fun PreferenceSwitch(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
