@@ -59,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    org.ekusa.ekusapp.core.network.RefreshOnReconnect { viewModel.refresh() }
     var commentTarget by remember { mutableStateOf<FeedPost?>(null) }
     var commentText by remember { mutableStateOf("") }
     var reportTarget by remember { mutableStateOf<FeedPost?>(null) }
@@ -85,7 +86,7 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
         if (state.cached) item { Text("Showing saved public posts", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         state.info?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.primary) } }
         if (state.loading && state.posts.isEmpty()) {
-            item { org.ekusa.ekusapp.core.design.CommunitySkeleton() }
+            item { org.ekusa.ekusapp.core.design.FeedSkeleton() }
         } else if (state.posts.isEmpty()) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {

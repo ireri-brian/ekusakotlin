@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -47,12 +49,17 @@ class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseCl
 
     fun refresh() {
         viewModelScope.launch {
-            val user = supabase.auth.currentSessionOrNull()?.user?.id
+            val user = supabase.auth.currentSessionOrNull()?.user?.id ?: cache.offline.activeUser()
             if (mutableState.value.announcements.isEmpty()) {
-                cache.read<List<Announcement>>(user, "announcements")?.let {
+                withContext(Dispatchers.IO) { cache.read<List<Announcement>>(user, "announcements") }?.let {
                     mutableState.value = mutableState.value.copy(announcements = it, cached = true,
-                        imageLinks = cache.read<Map<String, String>>(user, "announcement_images").orEmpty())
+                        imageLinks = withContext(Dispatchers.IO) { cache.read<Map<String, String>>(user, "announcement_images") }.orEmpty())
                 }
+            }
+            if (!cache.offline.isOnline()) {
+                mutableState.value = mutableState.value.copy(loading = false,
+                    error = if (mutableState.value.cached) null else "Connect to the internet to load announcements.")
+                return@launch
             }
             mutableState.value = mutableState.value.copy(loading = true, error = null)
             try {
@@ -60,8 +67,9 @@ class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseCl
                 val items = supabase.postgrest.rpc("get_announcements").decodeList<Announcement>()
                 val links = images.links("announcement", items.map { it.id })
                 mutableState.value = mutableState.value.copy(loading = false, permissions = permissions, announcements = items, imageLinks = links, cached = false)
-                cache.write(user, "announcements", items.filter { it.publishedAt != null })
-                cache.write(user, "announcement_images", links.filterKeys { id -> items.any { it.id == id && it.publishedAt != null } })
+                withContext(Dispatchers.IO) { cache.write(user, "announcements", items.filter { it.publishedAt != null }) }
+                withContext(Dispatchers.IO) { cache.write(user, "announcement_images", links.filterKeys { id -> items.any { it.id == id && it.publishedAt != null } }) }
+                viewModelScope.launch { images.prefetch(links.values) }
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(loading = false,
                     error = if (mutableState.value.cached) null else error.userMessage("Could not load announcements."))
@@ -115,7 +123,7 @@ class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseCl
             supabase.postgrest.rpc("remove_announcement", buildJsonObject {
                 put("target_id", item.id); put("removal_note", "Removed by an administrator")
             })
-            cache.clear()
+            cache.invalidate()
             mutableState.value = mutableState.value.copy(
                 announcements = mutableState.value.announcements.filterNot { it.id == item.id },
                 info = "Announcement removed.", error = null,

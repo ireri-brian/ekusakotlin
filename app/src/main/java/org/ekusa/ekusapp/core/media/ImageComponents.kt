@@ -61,7 +61,7 @@ fun RemoteImage(key: String, modifier: Modifier = Modifier, description: String 
     bitmap?.let { Image(it.asImageBitmap(), description, modifier, contentScale = contentScale) }
     if (bitmap == null && showStatus) Box(modifier.heightIn(min = 80.dp), contentAlignment = Alignment.Center) {
         if (failed) TextButton(onClick = { attempt++ }) { Text("Photo unavailable · Retry") }
-        else CircularProgressIndicator(modifier = Modifier.size(24.dp))
+        else org.ekusa.ekusapp.core.design.SkeletonBlock(Modifier.matchParentSize())
     }
 }
 

@@ -39,6 +39,7 @@ data class AuthUiState(
 class AuthViewModel @Inject constructor(
     private val supabase: SupabaseClient,
     @ApplicationContext private val context: Context,
+    private val offline: org.ekusa.ekusapp.core.data.OfflineCache,
     private val communityCache: org.ekusa.ekusapp.core.data.CommunityCache,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(AuthUiState())
@@ -47,13 +48,14 @@ class AuthViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             supabase.auth.sessionStatus.collect { status ->
+                if (status is SessionStatus.Authenticated) status.session.user?.id?.let(offline::rememberUser)
                 mutableState.value = when (status) {
                     is SessionStatus.Authenticated -> AuthUiState(loading = false, signedIn = true, userId = status.session.user?.id, email = status.session.user?.email.orEmpty())
                     is SessionStatus.NotAuthenticated -> mutableState.value.copy(loading = false, signedIn = false)
                     is SessionStatus.Initializing -> mutableState.value.copy(loading = true)
                     is SessionStatus.RefreshFailure -> {
-                        if (mutableState.value.signedIn && !hasInternetConnection(context)) {
-                            mutableState.value.copy(loading = false, info = CONNECT_TO_INTERNET)
+                        if (!hasInternetConnection(context) && offline.activeUser() != null) {
+                            mutableState.value.copy(loading = false, signedIn = true, userId = offline.activeUser(), info = CONNECT_TO_INTERNET)
                         } else {
                             mutableState.value.copy(loading = false, signedIn = false, error = "Session expired. Please sign in again.")
                         }

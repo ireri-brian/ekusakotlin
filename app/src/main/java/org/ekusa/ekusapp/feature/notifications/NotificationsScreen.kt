@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun NotificationsScreen(onBack: () -> Unit, viewModel: NotificationViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    org.ekusa.ekusapp.core.network.RefreshOnReconnect { viewModel.refresh() }
     val context = LocalContext.current
     val hasNotificationPermission = Build.VERSION.SDK_INT < 33 ||
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -113,6 +114,7 @@ fun NotificationsScreen(onBack: () -> Unit, viewModel: NotificationViewModel = h
             Text("Recent activity", style = MaterialTheme.typography.titleLarge)
             if (state.notifications.any { it.readAt == null }) TextButton(onClick = viewModel::markAllRead) { Text("Mark all read") }
         }
+        if (state.cached) Text("Showing saved notifications", color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (state.loading && state.notifications.isEmpty()) org.ekusa.ekusapp.core.design.CommunitySkeleton()
         else if (state.notifications.isEmpty()) Text("You’re all caught up.", modifier = Modifier.padding(vertical = 8.dp))
         state.notifications.groupBy { it.createdAt.take(10) }.forEach { (date, entries) ->

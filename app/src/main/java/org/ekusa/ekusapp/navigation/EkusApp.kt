@@ -225,7 +225,7 @@ private fun MainNavigation(
                         .semantics { liveRegion = LiveRegionMode.Polite },
                 ) {
                     Text(
-                        "No internet connection. Reconnect, then use Refresh or retry on the screen you were using.",
+                        "Offline mode. Saved content is available. Updates resume when you reconnect.",
                         modifier = Modifier.padding(12.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
@@ -334,7 +334,7 @@ private fun HomeMenu(
 }
 
 @Composable
-private fun rememberInternetAvailability(): Boolean {
+internal fun rememberInternetAvailability(): Boolean {
     val context = LocalContext.current
     val connectivityManager = remember(context) {
         context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager

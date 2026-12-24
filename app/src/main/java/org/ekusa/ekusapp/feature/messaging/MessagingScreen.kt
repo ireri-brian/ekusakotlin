@@ -74,6 +74,10 @@ fun MessagingScreen(
     viewModel: MessagingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    org.ekusa.ekusapp.core.network.RefreshOnReconnect {
+        viewModel.refreshInbox()
+        state.activeConversationId?.let(viewModel::refreshMessages)
+    }
     val active = state.activeConversationId
     LaunchedEffect(active) { onChatOpenChanged(active != null) }
     DisposableEffect(Unit) { onDispose { onChatOpenChanged(false) } }
@@ -99,7 +103,7 @@ private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Messages", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text("Your conversations", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (state.cached) "Saved conversations · offline or refreshing" else "Your conversations", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) search = "" }) {
                     Icon(Icons.Outlined.Search, "Search conversations", tint = MaterialTheme.colorScheme.primary)
@@ -365,7 +369,9 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
                     drawCircle(tone.color.copy(alpha = 0.06f), radius = (3 + i % 5).dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, y))
                 }
             }
-            if (state.loadingMessages && state.messages.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (state.loadingMessages && state.messages.isEmpty()) org.ekusa.ekusapp.core.design.ChatSkeleton()
+            if (state.cachedMessages) Text("Saved messages · reconnect to refresh", Modifier.padding(8.dp),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(state.messages, key = { _, message -> message.id }) { index, message ->

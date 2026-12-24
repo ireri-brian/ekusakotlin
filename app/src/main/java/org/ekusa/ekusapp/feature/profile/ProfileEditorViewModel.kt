@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
@@ -26,6 +27,7 @@ import android.net.Uri
 
 data class ProfileEditorState(
     val loading: Boolean = true,
+    val cached: Boolean = false,
     val saving: Boolean = false,
     val profile: MemberProfile? = null,
     val followRequests: List<MemberProfile> = emptyList(),
@@ -47,6 +49,15 @@ private data class HighlightRow(@SerialName("post_id") val postId: String)
 data class ProfilePost(val id: String, val body: String)
 
 @Serializable
+private data class CachedProfile(
+    val profile: MemberProfile,
+    val posts: List<ProfilePost>,
+    val images: Map<String, String>,
+    val stats: ProfileStats?,
+    val highlights: Set<String>,
+)
+
+@Serializable
 private data class ProfileChanges(
     @SerialName("full_name") val fullName: String,
     val username: String,
@@ -55,7 +66,7 @@ private data class ProfileChanges(
 )
 
 @HiltViewModel
-class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseClient, private val images: ImageStore) : ViewModel() {
+class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseClient, private val images: ImageStore, private val offline: org.ekusa.ekusapp.core.data.OfflineCache) : ViewModel() {
     private val mutableState = MutableStateFlow(ProfileEditorState())
     val state: StateFlow<ProfileEditorState> = mutableState.asStateFlow()
     private var memberId: String? = null
@@ -67,6 +78,7 @@ class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseC
             try {
                 val key = images.upload(uri)
                 supabase.from("profiles").update(buildJsonObject { put("avatar_object_key", key) }) { filter { eq("id", id) } }
+                offline.remove(id, "profile:$id")
                 mutableState.value = mutableState.value.copy(saving = false, saved = true, profile = mutableState.value.profile?.copy(avatarObjectKey = key))
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(saving = false, error = error.userMessage("Could not update your photo."))
@@ -74,10 +86,22 @@ class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseC
         }
     }
 
-    fun load(id: String) {
-        if (id.isBlank() || (memberId == id && mutableState.value.profile != null)) return
+    fun load(id: String, force: Boolean = false) {
+        if (id.isBlank() || (!force && memberId == id && mutableState.value.profile != null)) return
         memberId = id
         viewModelScope.launch {
+            val account = supabase.auth.currentSessionOrNull()?.user?.id ?: offline.activeUser()
+            if (account == id && mutableState.value.profile == null) {
+                offline.read<CachedProfile>(account, "profile:$id")?.let {
+                    mutableState.value = ProfileEditorState(loading = false, cached = true, profile = it.profile,
+                        posts = it.posts, postImages = it.images, stats = it.stats, highlights = it.highlights)
+                }
+            }
+            if (!offline.isOnline()) {
+                mutableState.value = mutableState.value.copy(loading = false,
+                    error = if (mutableState.value.cached) null else "Connect to the internet to load your profile.")
+                return@launch
+            }
             mutableState.value = mutableState.value.copy(loading = true, error = null)
             try {
                 val profile = supabase.from("profiles").select {
@@ -101,7 +125,14 @@ class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseC
                     val links = images.links("post", posts.map { it.id })
                     mutableState.value = mutableState.value.copy(posts = posts, postImages = links)
                 }
+                val snapshot = mutableState.value
+                if (account == id) offline.write(account, "profile:$id",
+                    CachedProfile(profile, snapshot.posts, snapshot.postImages, snapshot.stats, snapshot.highlights))
             } catch (error: Exception) {
+                if (mutableState.value.cached) {
+                    mutableState.value = mutableState.value.copy(loading = false)
+                    return@launch
+                }
                 mutableState.value = ProfileEditorState(loading = false, error = error.userMessage("Could not load your profile."))
             }
         }
@@ -114,6 +145,7 @@ class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseC
                 val exists = postId in mutableState.value.highlights
                 if (exists) supabase.from("profile_highlights").delete { filter { eq("member_id", me); eq("post_id", postId) } }
                 else supabase.from("profile_highlights").insert(buildJsonObject { put("member_id", me); put("post_id", postId) })
+                offline.remove(me, "profile:$me")
                 mutableState.value = mutableState.value.copy(highlights = if (exists) mutableState.value.highlights - postId else mutableState.value.highlights + postId)
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(error = error.userMessage("Could not update highlights."))
@@ -149,6 +181,7 @@ class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseC
                 supabase.from("profiles").update(ProfileChanges(fullName.trim(), cleanUsername, bio.trim(), visibility)) {
                     filter { eq("id", id) }
                 }
+                offline.remove(id, "profile:$id")
                 mutableState.value = mutableState.value.copy(
                     saving = false,
                     saved = true,

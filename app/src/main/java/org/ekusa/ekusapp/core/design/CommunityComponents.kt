@@ -95,3 +95,59 @@ fun CommunitySkeleton() {
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)))
     }
 }
+
+@Composable
+fun StorySkeleton() {
+    val transition = rememberInfiniteTransition(label = "Story loading")
+    val alpha by transition.animateFloat(.35f, .85f,
+        infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "Story pulse")
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        repeat(4) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(68.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha),
+                    androidx.compose.foundation.shape.CircleShape))
+                Box(Modifier.size(width = 48.dp, height = 10.dp).background(
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha), RoundedCornerShape(6.dp)))
+            }
+        }
+    }
+}
+
+@Composable
+fun ChatSkeleton() {
+    val transition = rememberInfiniteTransition(label = "Chat loading")
+    val alpha by transition.animateFloat(.35f, .85f,
+        infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "Chat pulse")
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        repeat(5) { index ->
+            Box(Modifier.align(if (index % 2 == 0) Alignment.Start else Alignment.End)
+                .fillMaxWidth(if (index % 2 == 0) .65f else .48f).height(if (index == 2) 72.dp else 42.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha), RoundedCornerShape(18.dp)))
+        }
+    }
+}
+
+
+@Composable
+fun SkeletonBlock(modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(12.dp)) {
+    val transition = rememberInfiniteTransition(label = "Skeleton")
+    val alpha by transition.animateFloat(.35f, .8f, infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "Pulse")
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha), shape))
+}
+
+@Composable
+fun FeedSkeleton() {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        repeat(2) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SkeletonBlock(Modifier.size(42.dp), androidx.compose.foundation.shape.CircleShape)
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    SkeletonBlock(Modifier.size(110.dp, 14.dp))
+                    SkeletonBlock(Modifier.size(72.dp, 10.dp))
+                }
+            }
+            SkeletonBlock(Modifier.fillMaxWidth().height(180.dp))
+            SkeletonBlock(Modifier.fillMaxWidth(.8f).height(14.dp))
+        }
+    }
+}

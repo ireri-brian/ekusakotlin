@@ -33,6 +33,7 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, viewModel: Pr
     var bio by remember(state.profile?.id) { mutableStateOf(state.profile?.bio.orEmpty()) }
     var isPrivate by remember(state.profile?.id) { mutableStateOf(state.profile?.visibility == "private") }
     LaunchedEffect(userId) { viewModel.load(userId) }
+    org.ekusa.ekusapp.core.network.RefreshOnReconnect { viewModel.load(userId, force = true) }
     LaunchedEffect(state.saved, state.saving, state.error) {
         if (savingEdits && !state.saving) {
             if (state.saved) editing = false
@@ -41,6 +42,7 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, viewModel: Pr
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (state.cached) Text("Showing saved profile", color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (state.loading) org.ekusa.ekusapp.core.design.CommunitySkeleton()
         state.profile?.let { profile ->
             if (settings) {

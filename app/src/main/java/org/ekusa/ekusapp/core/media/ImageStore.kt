@@ -14,6 +14,10 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -42,6 +46,7 @@ private data class UploadResult(val key: String)
 class ImageStore @Inject constructor(
     @ApplicationContext private val context: Context,
     private val supabase: SupabaseClient,
+    private val offline: org.ekusa.ekusapp.core.data.OfflineCache,
 ) {
     private fun connection(suffix: String): HttpURLConnection {
         val token = supabase.auth.currentSessionOrNull()?.accessToken ?: error("Please sign in again.")
@@ -81,29 +86,44 @@ class ImageStore @Inject constructor(
         } finally { request.disconnect() }
     }
 
-    suspend fun bitmap(key: String): Bitmap? = fetchBitmap("?key=" + URLEncoder.encode(key, "UTF-8"))
+    suspend fun bitmap(key: String): Bitmap? = withContext(Dispatchers.IO) {
+        val user = supabase.auth.currentSessionOrNull()?.user?.id ?: offline.activeUser()
+        val cacheKey = "image:$key"
+        if (!org.ekusa.ekusapp.core.network.hasInternetConnection(context)) {
+            return@withContext offline.get(user, cacheKey)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        }
+        try {
+            fetchBitmap("?key=" + URLEncoder.encode(key, "UTF-8"), user, cacheKey)
+        } catch (error: java.io.IOException) {
+            offline.get(user, cacheKey)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        }
+    }
 
-    /** Only call for published community images. Never used for private or view-once media. */
-    suspend fun publicBitmap(key: String): Bitmap? = withContext(Dispatchers.IO) {
-        val user = supabase.auth.currentSessionOrNull()?.user?.id ?: return@withContext bitmap(key)
-        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
-            .joinToString("") { "%02x".format(it) }
-        val dir = java.io.File(context.cacheDir, "community_public_images/$user").apply { mkdirs() }
-        val file = java.io.File(dir, "$hash.jpg")
-        if (file.exists() && System.currentTimeMillis() - file.lastModified() in 0..21_600_000L) {
-            BitmapFactory.decodeFile(file.path)?.let { return@withContext it }
+    /** Public and private images use the same encrypted, account-scoped cache. */
+    suspend fun publicBitmap(key: String): Bitmap? = bitmap(key)
+
+    /** Warm a bounded set of authorized, ordinary images for later offline viewing. */
+    suspend fun prefetch(keys: Collection<String>) = withContext(Dispatchers.IO) {
+        val user = supabase.auth.currentSessionOrNull()?.user?.id ?: return@withContext
+        val permits = Semaphore(3)
+        coroutineScope {
+            keys.distinct().take(20).forEach { key ->
+                launch {
+                    permits.withPermit {
+                        if (offline.get(user, "image:$key") == null) {
+                            try { bitmap(key) } catch (error: kotlinx.coroutines.CancellationException) {
+                                throw error
+                            } catch (_: Exception) { }
+                        }
+                    }
+                }
+            }
         }
-        val image = bitmap(key) ?: return@withContext null
-        runCatching {
-            file.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-            dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(100)?.forEach { it.delete() }
-        }
-        image
     }
 
     suspend fun openOnce(messageId: String): Bitmap? = fetchBitmap("?once=" + URLEncoder.encode(messageId, "UTF-8"))
 
-    private suspend fun fetchBitmap(query: String): Bitmap? = withContext(Dispatchers.IO) {
+    private suspend fun fetchBitmap(query: String, cacheUser: String? = null, cacheKey: String? = null): Bitmap? = withContext(Dispatchers.IO) {
         val request = connection(query)
         try {
             val status = request.responseCode
@@ -112,6 +132,7 @@ class ImageStore @Inject constructor(
                 return@withContext null
             }
             val bytes = request.inputStream.use { it.readBytes() }
+            if (cacheKey != null && bytes.size <= IMAGE_LIMIT) offline.put(cacheUser, cacheKey, bytes)
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             var sample = 1

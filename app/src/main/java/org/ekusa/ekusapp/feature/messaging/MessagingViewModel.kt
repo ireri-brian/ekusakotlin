@@ -41,6 +41,8 @@ import kotlinx.serialization.SerialName
 import org.ekusa.ekusapp.feature.membership.MemberProfile
 import android.net.Uri
 import org.ekusa.ekusapp.core.media.ImageStore
+import org.ekusa.ekusapp.core.data.OfflineCache
+import kotlinx.coroutines.withContext
 import android.graphics.Bitmap
 import org.ekusa.ekusapp.feature.profile.ProfilePost
 
@@ -50,6 +52,8 @@ private data class PublicHighlight(@SerialName("post_id") val postId: String)
 data class MessagingState(
     val loading: Boolean = true,
     val loadingMessages: Boolean = false,
+    val cached: Boolean = false,
+    val cachedMessages: Boolean = false,
     val sending: Boolean = false,
     val conversations: List<ConversationSummary> = emptyList(),
     val activeConversationId: String? = null,
@@ -79,8 +83,15 @@ private data class TypingEvent(@SerialName("member_id") val memberId: String, @S
 @Serializable
 private data class PresenceState(@SerialName("member_id") val memberId: String)
 
+@Serializable
+private data class CachedChat(
+    val messages: List<ConversationMessage>,
+    val links: Map<String, String>,
+    val privacy: Map<String, MessagePrivacy>,
+)
+
 @HiltViewModel
-class MessagingViewModel @Inject constructor(private val supabase: SupabaseClient, private val images: ImageStore) : ViewModel() {
+class MessagingViewModel @Inject constructor(private val supabase: SupabaseClient, private val images: ImageStore, private val offline: OfflineCache) : ViewModel() {
     private val mutableState = MutableStateFlow(MessagingState())
     val state: StateFlow<MessagingState> = mutableState.asStateFlow()
     fun currentUserId(): String? = userId ?: supabase.auth.currentSessionOrNull()?.user?.id
@@ -91,6 +102,7 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
     private var presenceCollector: Job? = null
     private var typingStopJob: Job? = null
     private var peopleSearchJob: Job? = null
+    private var chatPreloadJob: Job? = null
     private var isLocallyTyping = false
     private val typingTimeouts = mutableMapOf<String, Job>()
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -101,12 +113,51 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
         viewModelScope.launch {
             if (!silent) mutableState.value = mutableState.value.copy(loading = true, error = null)
             try {
-                userId = supabase.auth.currentSessionOrNull()?.user?.id
+                userId = supabase.auth.currentSessionOrNull()?.user?.id ?: offline.activeUser()
+                if (mutableState.value.conversations.isEmpty()) {
+                    val saved = withContext(Dispatchers.IO) { offline.read<List<ConversationSummary>>(userId, "chat:inbox") }
+                    if (saved != null) mutableState.value = mutableState.value.copy(conversations = saved, cached = true)
+                }
+                if (!offline.isOnline()) {
+                    mutableState.value = mutableState.value.copy(loading = false, error = if (mutableState.value.cached) null else "Connect to the internet to load conversations.")
+                    return@launch
+                }
                 val items = supabase.postgrest.rpc("get_conversation_inbox").decodeList<ConversationSummary>()
-                mutableState.value = mutableState.value.copy(loading = false, conversations = items)
+                mutableState.value = mutableState.value.copy(loading = false, conversations = items, cached = false)
+                withContext(Dispatchers.IO) { offline.write(userId, "chat:inbox", items.map { it.copy(latestBody = null) }) }
+                preloadChats(userId, items)
                 runCatching { supabase.postgrest.rpc("ack_chat_delivery") }
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(loading = false, error = error.userMessage("Could not load messages."))
+                mutableState.value = mutableState.value.copy(loading = false, error = if (mutableState.value.cached) null else error.userMessage("Could not load messages."))
+            }
+        }
+    }
+
+    // Fetch snapshots without marking conversations read or claiming view-once photos.
+    private fun preloadChats(account: String?, conversations: List<ConversationSummary>) {
+        if (account == null || chatPreloadJob?.isActive == true) return
+        chatPreloadJob = viewModelScope.launch {
+            for (conversation in conversations.take(10)) {
+                val cacheKey = "chat:${conversation.id}"
+                val alreadySaved = withContext(Dispatchers.IO) { offline.read<CachedChat>(account, cacheKey) != null }
+                if (alreadySaved || !offline.isOnline()) continue
+                try {
+                    val messages = supabase.postgrest.rpc("get_conversation_messages", buildJsonObject {
+                        put("target_conversation", conversation.id); put("page_size", 80)
+                    }).decodeList<ConversationMessage>()
+                    val privacy = supabase.postgrest.rpc("get_chat_message_privacy", buildJsonObject {
+                        put("target_conversation", conversation.id)
+                    }).decodeList<MessagePrivacy>().associateBy { it.id }
+                    val safe = messages.filter { privacy[it.id]?.let { p -> !p.viewOnce && p.expiresAt == null } == true && it.deletedAt == null }
+                    val ids = safe.map { it.id }.toSet()
+                    val links = images.links("message", safe.filter { it.kind == "photo" }.map { it.id })
+                    withContext(Dispatchers.IO) {
+                        offline.write(account, cacheKey, CachedChat(safe, links, privacy.filterKeys { it in ids }))
+                    }
+                    images.prefetch(links.values)
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (_: Exception) { /* A later sync can retry this conversation. */ }
             }
         }
     }
@@ -262,6 +313,7 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
         mutableState.value = mutableState.value.copy(
             activeConversationId = conversationId,
             messages = emptyList(),
+            imageLinks = emptyMap(), privacy = emptyMap(), cachedMessages = false,
             members = emptyList(),
             typingMemberIds = emptySet(),
             onlineMemberIds = emptySet(),
@@ -423,6 +475,20 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
     private fun loadMessages(conversationId: String) {
         if (mutableState.value.activeConversationId != conversationId) return
         viewModelScope.launch {
+            val account = userId ?: supabase.auth.currentSessionOrNull()?.user?.id ?: offline.activeUser()
+            if (mutableState.value.messages.isEmpty()) {
+                val saved = withContext(Dispatchers.IO) { offline.read<CachedChat>(account, "chat:$conversationId") }
+                if (saved != null && mutableState.value.activeConversationId == conversationId) {
+                    mutableState.value = mutableState.value.copy(messages = saved.messages, imageLinks = saved.links,
+                        privacy = saved.privacy, cachedMessages = true)
+                }
+            }
+            if (mutableState.value.activeConversationId != conversationId) return@launch
+            if (!offline.isOnline()) {
+                mutableState.value = mutableState.value.copy(loadingMessages = false,
+                    error = if (mutableState.value.cachedMessages) null else "Connect to the internet to load this conversation.")
+                return@launch
+            }
             mutableState.value = mutableState.value.copy(loadingMessages = true)
             try {
                 val messages = supabase.postgrest.rpc("get_conversation_messages", buildJsonObject {
@@ -438,7 +504,13 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
                     }.map { it.id })
                 }.getOrDefault(emptyMap())
                 if (mutableState.value.activeConversationId != conversationId) return@launch
-                mutableState.value = mutableState.value.copy(loadingMessages = false, messages = messages, imageLinks = links, privacy = privacy)
+                mutableState.value = mutableState.value.copy(loadingMessages = false, messages = messages, imageLinks = links, privacy = privacy, cachedMessages = false)
+                val safe = messages.filter { privacy[it.id]?.let { p -> !p.viewOnce && p.expiresAt == null } == true && it.deletedAt == null }
+                val ids = safe.map { it.id }.toSet()
+                withContext(Dispatchers.IO) {
+                    offline.write(account, "chat:$conversationId", CachedChat(safe, links.filterKeys { it in ids }, privacy.filterKeys { it in ids }))
+                }
+                viewModelScope.launch { images.prefetch(links.filterKeys { it in ids }.values) }
                 messages.lastOrNull()?.let { last ->
                     supabase.postgrest.rpc("mark_conversation_read", buildJsonObject {
                         put("target_conversation", conversationId); put("message_id", last.id)
@@ -450,7 +522,7 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
                 refreshReceipts(conversationId)
             } catch (error: Exception) {
                 if (mutableState.value.activeConversationId == conversationId)
-                    mutableState.value = mutableState.value.copy(loadingMessages = false, error = error.userMessage("Could not load conversation."))
+                    mutableState.value = mutableState.value.copy(loadingMessages = false, error = if (mutableState.value.cachedMessages) null else error.userMessage("Could not load conversation."))
             }
         }
     }

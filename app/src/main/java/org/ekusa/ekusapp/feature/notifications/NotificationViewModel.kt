@@ -21,11 +21,14 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import javax.inject.Inject
+import io.github.jan.supabase.auth.auth
+import org.ekusa.ekusapp.core.data.OfflineCache
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 
 data class NotificationCenterState(
     val loading: Boolean = true,
+    val cached: Boolean = false,
     val saving: Boolean = false,
     val notifications: List<NotificationEntry> = emptyList(),
     val preferences: NotificationPreferences = NotificationPreferences(),
@@ -36,6 +39,7 @@ data class NotificationCenterState(
 @HiltViewModel
 class NotificationViewModel @Inject constructor(
     private val supabase: SupabaseClient,
+    private val offline: OfflineCache,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(NotificationCenterState())
@@ -52,12 +56,24 @@ class NotificationViewModel @Inject constructor(
     fun refresh() {
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(loading = true, error = null)
+            val user = supabase.auth.currentSessionOrNull()?.user?.id ?: offline.activeUser()
+            if (mutableState.value.notifications.isEmpty()) {
+                offline.read<List<NotificationEntry>>(user, "notifications")?.let {
+                    mutableState.value = mutableState.value.copy(notifications = it, cached = true)
+                }
+            }
+            if (!offline.isOnline()) {
+                mutableState.value = mutableState.value.copy(loading = false,
+                    error = if (mutableState.value.cached) null else "Connect to the internet to load notifications.")
+                return@launch
+            }
             try {
                 val items = supabase.postgrest.rpc("get_my_notifications").decodeList<NotificationEntry>()
                 val preferences = supabase.postgrest.rpc("get_my_notification_preferences").decodeSingle<NotificationPreferences>()
-                mutableState.value = mutableState.value.copy(loading = false, notifications = items, preferences = preferences)
+                mutableState.value = mutableState.value.copy(loading = false, notifications = items, preferences = preferences, cached = false)
+                offline.write(user, "notifications", items)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(loading = false, error = error.userMessage("Could not load notifications."))
+                mutableState.value = mutableState.value.copy(loading = false, error = if (mutableState.value.cached) null else error.userMessage("Could not load notifications."))
             }
         }
     }

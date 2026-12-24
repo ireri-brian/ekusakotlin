@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
@@ -59,7 +61,7 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
         if (!isOwnPost(post)) return@launch
         try {
             supabase.from("posts").delete { filter { eq("id", post.id); eq("author_id", userId!!) } }
-            cache.clear()
+            cache.invalidate()
             mutableState.value = mutableState.value.copy(posts = mutableState.value.posts.filterNot { it.id == post.id }, info = "Post deleted.", error = null)
         } catch (error: Exception) {
             mutableState.value = mutableState.value.copy(error = error.userMessage("Could not delete post."))
@@ -70,21 +72,27 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
 
     fun refresh(infoMessage: String? = null) {
         viewModelScope.launch {
-            userId = supabase.auth.currentSessionOrNull()?.user?.id
+            userId = supabase.auth.currentSessionOrNull()?.user?.id ?: cache.offline.activeUser()
             if (mutableState.value.posts.isEmpty()) {
-                cache.read<List<FeedPost>>(userId, "feed")?.let {
+                withContext(Dispatchers.IO) { cache.read<List<FeedPost>>(userId, "feed") }?.let {
                     mutableState.value = mutableState.value.copy(posts = it, cached = true, hasMore = false,
-                        imageLinks = cache.read<Map<String, String>>(userId, "feed_images").orEmpty())
+                        imageLinks = withContext(Dispatchers.IO) { cache.read<Map<String, String>>(userId, "feed_images") }.orEmpty())
                 }
+            }
+            if (!cache.offline.isOnline()) {
+                mutableState.value = mutableState.value.copy(loading = false,
+                    error = if (mutableState.value.cached) null else "Connect to the internet to load the feed.")
+                return@launch
             }
             mutableState.value = mutableState.value.copy(loading = true, error = null)
             try {
-                userId = supabase.auth.currentSessionOrNull()?.user?.id
+                userId = supabase.auth.currentSessionOrNull()?.user?.id ?: cache.offline.activeUser()
                 val posts = supabase.postgrest.rpc("get_social_feed").decodeList<FeedPost>()
                 val links = images.links("post", posts.map { it.id })
                 mutableState.value = mutableState.value.copy(loading = false, loadingMore = false, hasMore = posts.size == 25, posts = posts, imageLinks = links, info = infoMessage, cached = false)
-                cache.write(userId, "feed", posts.filter { it.visibility == "public" && it.moderationState == "visible" })
-                cache.write(userId, "feed_images", links.filterKeys { id -> posts.any { it.id == id && it.visibility == "public" && it.moderationState == "visible" } })
+                withContext(Dispatchers.IO) { cache.write(userId, "feed", posts.filter { it.moderationState == "visible" }) }
+                withContext(Dispatchers.IO) { cache.write(userId, "feed_images", links.filterKeys { id -> posts.any { it.id == id && it.moderationState == "visible" } }) }
+                viewModelScope.launch { images.prefetch(links.values) }
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(loading = false,
                     error = if (mutableState.value.cached) null else error.userMessage("Could not load the feed."))
@@ -111,6 +119,12 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
                     posts = mutableState.value.posts + next.filterNot { it.id in existing },
                     imageLinks = mutableState.value.imageLinks + links,
                 )
+                val snapshot = mutableState.value
+                val saved = snapshot.posts.filter { it.moderationState == "visible" }.take(100)
+                val ids = saved.mapTo(HashSet(), FeedPost::id)
+                withContext(Dispatchers.IO) { cache.write(userId, "feed", saved) }
+                withContext(Dispatchers.IO) { cache.write(userId, "feed_images", snapshot.imageLinks.filterKeys { it in ids }) }
+                viewModelScope.launch { images.prefetch(links.values) }
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(loadingMore = false, error = error.userMessage("Could not load more posts."))
             }

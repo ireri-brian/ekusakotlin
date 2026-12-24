@@ -45,7 +45,7 @@ private data class BlockedMemberRow(
 )
 
 @HiltViewModel
-class MemberDirectoryViewModel @Inject constructor(private val supabase: SupabaseClient) : ViewModel() {
+class MemberDirectoryViewModel @Inject constructor(private val supabase: SupabaseClient, private val offline: org.ekusa.ekusapp.core.data.OfflineCache) : ViewModel() {
     private val mutableState = MutableStateFlow(DirectoryUiState())
     val state: StateFlow<DirectoryUiState> = mutableState.asStateFlow()
     private var searchJob: Job? = null
@@ -54,6 +54,7 @@ class MemberDirectoryViewModel @Inject constructor(private val supabase: Supabas
 
     private fun refreshBlockedMembers() {
         viewModelScope.launch {
+            if (!offline.isOnline()) return@launch
             try {
                 val rows = supabase.postgrest.rpc("get_my_blocked_members").decodeList<BlockedMemberRow>()
                 mutableState.value = mutableState.value.copy(
@@ -81,6 +82,16 @@ class MemberDirectoryViewModel @Inject constructor(private val supabase: Supabas
                 return@launch
             }
             delay(300)
+            val account = supabase.auth.currentSessionOrNull()?.user?.id ?: offline.activeUser()
+            val key = "directory:" + query.trim().lowercase()
+            offline.read<List<MemberProfile>>(account, key)?.let {
+                mutableState.value = mutableState.value.copy(members = it, loading = false)
+            }
+            if (!offline.isOnline()) {
+                if (mutableState.value.members.isEmpty()) mutableState.value = mutableState.value.copy(
+                    loading = false, error = "Connect to the internet to search for members.")
+                return@launch
+            }
             mutableState.value = mutableState.value.copy(loading = true)
             try {
                 val result = supabase.postgrest.rpc(
@@ -91,6 +102,7 @@ class MemberDirectoryViewModel @Inject constructor(private val supabase: Supabas
                     },
                 ).decodeList<MemberProfile>()
                 mutableState.value = mutableState.value.copy(loading = false, members = result, error = null)
+                offline.write(account, key, result)
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(loading = false, error = error.userMessage("Could not load members."))
             }

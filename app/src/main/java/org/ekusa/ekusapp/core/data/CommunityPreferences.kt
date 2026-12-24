@@ -8,32 +8,13 @@ import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Short-lived, account-scoped snapshots of public community content only. */
+/** Account-scoped encrypted snapshots for recently viewed content. */
 @Singleton
-class CommunityCache @Inject constructor(@ApplicationContext private val context: Context) {
-    val json = Json { ignoreUnknownKeys = true }
-    private val prefs get() = context.getSharedPreferences("community_cache", Context.MODE_PRIVATE)
-    inline fun <reified T> read(user: String?, key: String): T? {
-        if (user == null) return null
-        val entry = entry(user, key) ?: return null
-        return runCatching { json.decodeFromString<T>(entry) }.getOrNull()
-    }
-    fun entry(user: String, key: String): String? {
-        val p = prefs
-        val name = "$user:$key"
-        if (System.currentTimeMillis() - p.getLong("$name:time", 0) !in 0..21_600_000L) return null
-        return p.getString(name, null)
-    }
-    inline fun <reified T> write(user: String?, key: String, value: T) {
-        if (user != null) runCatching { put(user, key, json.encodeToString(value)) }
-    }
-    fun put(user: String, key: String, value: String) {
-        prefs.edit().putString("$user:$key", value).putLong("$user:$key:time", System.currentTimeMillis()).apply()
-    }
-    fun clear() {
-        prefs.edit().clear().apply()
-        java.io.File(context.cacheDir, "community_public_images").deleteRecursively()
-    }
+class CommunityCache @Inject constructor(@PublishedApi internal val offline: OfflineCache) {
+    inline fun <reified T> read(user: String?, key: String): T? = offline.read(user, "community:$key")
+    inline fun <reified T> write(user: String?, key: String, value: T) = offline.write(user, "community:$key", value)
+    fun invalidate() { offline.clearContent() }
+    fun clear() { offline.clear() }
 }
 
 object InterestPreferences {

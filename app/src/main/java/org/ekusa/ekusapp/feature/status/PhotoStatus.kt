@@ -73,28 +73,43 @@ import org.ekusa.ekusapp.core.network.userMessage
 import javax.inject.Inject
 
 @Serializable
+@kotlinx.serialization.Serializable
 data class PhotoStatus(
     val id: String,
     @SerialName("author_id") val authorId: String,
     @SerialName("full_name") val fullName: String,
     @SerialName("image_object_key") val imageKey: String,
+    @SerialName("created_at") val createdAt: String? = null,
 )
 
-data class PhotoStatusState(val items: List<PhotoStatus> = emptyList(), val saving: Boolean = false, val error: String? = null, val published: Boolean = false)
+data class PhotoStatusState(val items: List<PhotoStatus> = emptyList(), val saving: Boolean = false, val error: String? = null, val published: Boolean = false, val loading: Boolean = true, val cached: Boolean = false)
 
 @HiltViewModel
-class PhotoStatusViewModel @Inject constructor(private val supabase: SupabaseClient, private val images: ImageStore) : ViewModel() {
+class PhotoStatusViewModel @Inject constructor(private val supabase: SupabaseClient, private val images: ImageStore, private val offline: org.ekusa.ekusapp.core.data.OfflineCache) : ViewModel() {
     private val mutableState = MutableStateFlow(PhotoStatusState())
     val state = mutableState.asStateFlow()
-    fun currentUserId(): String? = supabase.auth.currentSessionOrNull()?.user?.id
+    fun currentUserId(): String? = supabase.auth.currentSessionOrNull()?.user?.id ?: offline.activeUser()
     init { refresh() }
 
     fun refresh() = viewModelScope.launch {
+        val user = currentUserId() ?: offline.activeUser()
+        if (mutableState.value.items.isEmpty()) {
+            val saved = offline.read<List<PhotoStatus>>(user, "stories").orEmpty().filter {
+                it.createdAt?.let { time -> runCatching { java.time.Instant.parse(time).plusSeconds(86400).isAfter(java.time.Instant.now()) }.getOrDefault(false) } == true
+            }
+            if (saved.isNotEmpty()) mutableState.value = mutableState.value.copy(items = saved, cached = true)
+        }
+        if (!offline.isOnline()) {
+            mutableState.value = mutableState.value.copy(loading = false)
+            return@launch
+        }
         try {
             val items = supabase.postgrest.rpc("get_image_statuses").decodeList<PhotoStatus>()
-            mutableState.value = mutableState.value.copy(items = items, error = null)
+            mutableState.value = mutableState.value.copy(items = items, error = null, loading = false, cached = false)
+            offline.write(user, "stories", items)
+            viewModelScope.launch { images.prefetch(items.map { it.imageKey }) }
         } catch (error: Exception) {
-            mutableState.value = mutableState.value.copy(error = error.userMessage("Could not load photo statuses."))
+            mutableState.value = mutableState.value.copy(loading = false, error = if (mutableState.value.cached) null else error.userMessage("Could not load photo statuses."))
         }
     }
 
@@ -104,6 +119,7 @@ class PhotoStatusViewModel @Inject constructor(private val supabase: SupabaseCli
         val me = currentUserId() ?: return@launch
         try {
             supabase.from("image_statuses").delete { filter { eq("id", id); eq("author_id", me) } }
+            offline.remove(me, "stories")
             mutableState.value = mutableState.value.copy(items = mutableState.value.items.filterNot { it.id == id }, error = null)
         } catch (error: Exception) {
             mutableState.value = mutableState.value.copy(error = error.userMessage("Could not delete story."))
@@ -132,6 +148,7 @@ class PhotoStatusViewModel @Inject constructor(private val supabase: SupabaseCli
 @Composable
 fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    org.ekusa.ekusapp.core.network.RefreshOnReconnect { viewModel.refresh() }
     var composing by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<PhotoStatus?>(null) }
     var deleting by remember { mutableStateOf<PhotoStatus?>(null) }
@@ -143,6 +160,7 @@ fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
             Text("Stories", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
             Text("24 hours", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (state.loading && state.items.isEmpty()) org.ekusa.ekusapp.core.design.StorySkeleton()
         LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             if (me == null || !groups.containsKey(me)) item {
                 Column(Modifier.width(74.dp).clickable { composing = true }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
