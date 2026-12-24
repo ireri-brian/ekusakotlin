@@ -55,4 +55,16 @@ data class PostComment(
     @SerialName("created_at") val createdAt: String,
     @SerialName("author_name") val authorName: String,
     @SerialName("author_username") val authorUsername: String,
+    @SerialName("parent_id") val parentId: String? = null,
+    @SerialName("like_count") val likeCount: Long = 0,
+    @SerialName("viewer_liked") val viewerLiked: Boolean = false,
 )
+
+@Serializable
+data class PostPhoto(@SerialName("post_id") val postId: String, @SerialName("object_key") val key: String, @SerialName("photo_index") val position: Int)
+
+@Serializable
+data class SavedCollection(val id: String, val name: String)
+
+@Serializable
+data class CommunityResult(val kind: String, @SerialName("result_id") val id: String, val title: String, val subtitle: String)

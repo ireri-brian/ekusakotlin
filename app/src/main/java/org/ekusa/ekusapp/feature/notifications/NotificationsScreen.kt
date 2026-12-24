@@ -119,7 +119,24 @@ fun NotificationsScreen(onBack: () -> Unit, viewModel: NotificationViewModel = h
         else if (state.notifications.isEmpty()) Text("You’re all caught up.", modifier = Modifier.padding(vertical = 8.dp))
         state.notifications.groupBy { it.createdAt.take(10) }.forEach { (date, entries) ->
           Text(date, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-          entries.forEach { item ->
+          entries.groupBy { item -> if (item.resourceId != null) "${item.kind}:${item.resourceType}:${item.resourceId}" else item.id }
+            .values.forEach { group ->
+            var expanded by remember(group.first().id) { mutableStateOf(false) }
+            if (group.size > 1) {
+                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("${group.first().title} · ${group.size} updates", fontWeight = FontWeight.SemiBold)
+                        TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Collapse" else "Show updates") }
+                        if (expanded) group.forEach { entry ->
+                            Text(entry.title, style = MaterialTheme.typography.titleSmall)
+                            if (entry.body.isNotBlank()) Text(entry.body, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (group.any { it.readAt == null }) TextButton(onClick = {
+                            group.filter { it.readAt == null }.forEach(viewModel::markRead)
+                        }) { Text("Mark group read") }
+                    }
+                }
+            } else group.forEach { item ->
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
                 colors = androidx.compose.material3.CardDefaults.cardColors(containerColor =
                     if (item.readAt == null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)) {

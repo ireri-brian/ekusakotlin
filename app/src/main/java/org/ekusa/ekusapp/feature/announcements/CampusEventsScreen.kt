@@ -76,6 +76,10 @@ fun CampusEventsScreen(announcements: AnnouncementState, onBack: () -> Unit, vie
     var calendar by remember { mutableStateOf(false) }
     var month by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
+    var now by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(Unit) {
+        while (true) { kotlinx.coroutines.delay(60_000); now = Instant.now() }
+    }
     val events = announcements.announcements.mapNotNull { a ->
         val time = a.eventStartsAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
         if (a.publishedAt != null && time != null && time.isAfter(Instant.now())) a to time else null
@@ -126,14 +130,21 @@ fun CampusEventsScreen(announcements: AnnouncementState, onBack: () -> Unit, vie
                         event.eventLocation?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                         Text(event.body.take(240))
                         announcements.imageLinks[event.id]?.let { RemoteImage(it, Modifier.fillMaxWidth().heightIn(max = 220.dp)) }
-                        Text("In " + java.time.Duration.between(Instant.now(), time).toDays().coerceAtLeast(0) + " days", style = MaterialTheme.typography.labelMedium)
+                        val remaining = java.time.Duration.between(now, time).toMinutes().coerceAtLeast(0)
+                        Text(when {
+                            remaining >= 1440 -> "Starts in ${remaining / 1440}d ${remaining % 1440 / 60}h"
+                            remaining >= 60 -> "Starts in ${remaining / 60}h ${remaining % 60}m"
+                            remaining > 0 -> "Starts in ${remaining}m"
+                            else -> "Starting now"
+                        }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         Row {
-                            Button(enabled = !state.busy, onClick = { viewModel.toggle(event.id) }) { Text(if (event.id in state.attending) "Going" else "RSVP") }
+                            Button(enabled = !state.busy, onClick = { viewModel.toggle(event.id) }) { Text(if (event.id in state.attending) "Going · Cancel" else "RSVP") }
                             TextButton(onClick = {
                                 val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
                                     .putExtra(CalendarContract.Events.TITLE, event.title)
                                     .putExtra(CalendarContract.Events.EVENT_LOCATION, event.eventLocation.orEmpty())
                                     .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, time.toEpochMilli())
+                                    .putExtra(CalendarContract.Events.DESCRIPTION, event.body)
                                 runCatching { context.startActivity(intent) }
                             }) { Text("Calendar") }
                         }

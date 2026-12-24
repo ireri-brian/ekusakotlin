@@ -1,5 +1,7 @@
 package org.ekusa.ekusapp.feature.posts
 
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -63,6 +65,7 @@ import org.ekusa.ekusapp.core.media.MemberAvatar
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -72,6 +75,7 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
     var reportTarget by remember { mutableStateOf<FeedPost?>(null) }
     var appealTarget by remember { mutableStateOf<FeedPost?>(null) }
     var showAppeals by remember { mutableStateOf(false) }
+    var collectionTarget by remember { mutableStateOf<FeedPost?>(null) }
     var deleteTarget by remember { mutableStateOf<FeedPost?>(null) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -107,7 +111,7 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
             items(state.posts, key = FeedPost::id) { post ->
                 FeedPostCard(
                     post,
-                    imageKey = state.imageLinks[post.id],
+                    imageKeys = state.photos[post.id] ?: listOfNotNull(state.imageLinks[post.id]),
                     onLike = { viewModel.toggleLike(post) },
                     onBookmark = { viewModel.toggleBookmark(post) },
                     onRepost = { viewModel.repost(post) },
@@ -116,6 +120,7 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
                     onReport = { reportTarget = post },
                     onAppeal = { appealTarget = post },
                     onDelete = { deleteTarget = post },
+                    onCollection = { collectionTarget = post },
                 )
             }
             if (state.hasMore) item {
@@ -131,28 +136,47 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
     }
 
+    collectionTarget?.let { post ->
+        var name by remember(post.id) { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { collectionTarget = null }, title = { Text("Save to collection") },
+            text = { OutlinedTextField(name, { name = it.take(60) }, label = { Text("Collection name") }, singleLine = true) },
+            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = {
+                viewModel.saveToCollection(post, name); collectionTarget = null
+            }) { Text("Save") } }, dismissButton = { TextButton(onClick = { collectionTarget = null }) { Text("Cancel") } })
+    }
     commentTarget?.let { post ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { commentTarget = null },
-            title = { Text("Comment on ${post.username}'s post") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${post.commentCount} comments", style = MaterialTheme.typography.bodySmall)
-                    if (state.loadingComments) CircularProgressIndicator()
-                    else state.comments.forEach { comment ->
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(comment.authorName, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
-                            Text(comment.body, style = MaterialTheme.typography.bodyMedium)
+        var replyTo by remember(post.id) { mutableStateOf<PostComment?>(null) }
+        androidx.compose.material3.ModalBottomSheet(onDismissRequest = { commentTarget = null }) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 600.dp).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Comments", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                if (state.loadingComments) CircularProgressIndicator()
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false)) {
+                    val roots = state.comments.filter { it.parentId == null }
+                    roots.forEach { root ->
+                        val thread = listOf(root) + state.comments.filter { it.parentId == root.id }
+                        items(thread, key = { it.id }) { comment ->
+                            Column(Modifier.padding(start = if (comment.parentId == null) 0.dp else 24.dp, bottom = 8.dp)) {
+                                Text(comment.authorName, fontWeight = FontWeight.SemiBold)
+                                Text(comment.body)
+                                Row {
+                                    TextButton(onClick = { viewModel.toggleCommentLike(post, comment) }) {
+                                        Text((if (comment.viewerLiked) "♥ " else "♡ ") + comment.likeCount)
+                                    }
+                                    if (comment.parentId == null) TextButton(onClick = { replyTo = comment }) { Text("Reply") }
+                                }
+                            }
                         }
                     }
-                    OutlinedTextField(commentText, { commentText = it }, label = { Text("Write a comment") }, minLines = 2, maxLines = 4)
                 }
-            },
-            confirmButton = {
-                Button(enabled = commentText.isNotBlank(), onClick = { viewModel.comment(post, commentText); commentTarget = null }) { Text("Post comment") }
-            },
-            dismissButton = { TextButton(onClick = { commentTarget = null }) { Text("Close") } },
-        )
+                replyTo?.let { TextButton(onClick = { replyTo = null }) { Text("Replying to ${it.authorUsername} · Cancel") } }
+                OutlinedTextField(commentText, { commentText = it.take(1000) }, label = { Text("Write a comment") },
+                    modifier = Modifier.fillMaxWidth())
+                Button(enabled = commentText.isNotBlank(), onClick = {
+                    viewModel.comment(post, commentText, replyTo?.id); commentText = ""; replyTo = null
+                }) { Text("Send") }
+            }
+        }
     }
 
     reportTarget?.let { post ->
@@ -218,7 +242,7 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
 @Composable
 private fun FeedPostCard(
     post: FeedPost,
-    imageKey: String?,
+    imageKeys: List<String>,
     onLike: () -> Unit,
     onBookmark: () -> Unit,
     onRepost: () -> Unit,
@@ -227,6 +251,7 @@ private fun FeedPostCard(
     onReport: () -> Unit,
     onAppeal: () -> Unit,
     onDelete: () -> Unit,
+    onCollection: () -> Unit,
 ) {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val likeWithFeedback = {
@@ -249,6 +274,7 @@ private fun FeedPostCard(
             if (post.moderationState == "visible") Box {
                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Outlined.MoreHoriz, "Post options") }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(text = { Text("Save to collection") }, onClick = { menuOpen = false; onCollection() })
                     DropdownMenuItem(text = { Text("Repost") }, onClick = { menuOpen = false; onRepost() })
                     if (!ownPost) DropdownMenuItem(text = { Text("Report") }, onClick = { menuOpen = false; onReport() })
                     if (ownPost) DropdownMenuItem(text = { Text("Delete post") }, onClick = { menuOpen = false; onDelete() })
@@ -260,13 +286,14 @@ private fun FeedPostCard(
                 else "This post was removed by a moderator.", color = MaterialTheme.colorScheme.error)
             if (ownPost) TextButton(onClick = onAppeal) { Text("Appeal this decision") }
         } else {
-            imageKey?.let {
+            if (imageKeys.isNotEmpty()) {
+                val pager = rememberPagerState(pageCount = { imageKeys.size })
                 val burst = remember { Animatable(0f) }
                 var taps by remember { mutableIntStateOf(0) }
                 val liked by rememberUpdatedState(post.viewerLiked)
                 val like by rememberUpdatedState(likeWithFeedback)
                 LaunchedEffect(taps) {
-                    if (taps > 0) {
+                    if (taps > 0 && !org.ekusa.ekusapp.core.design.ThemePreference.reducedMotion) {
                         burst.snapTo(0f)
                         burst.animateTo(1f, androidx.compose.animation.core.tween(180))
                         burst.animateTo(0f, androidx.compose.animation.core.tween(450))
@@ -279,8 +306,13 @@ private fun FeedPostCard(
                             if (!liked) like()
                         })
                     }, contentAlignment = Alignment.Center) {
-                    RemoteImage(it, Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 500.dp),
-                        contentScale = ContentScale.Fit, publicCache = post.visibility == "public", showStatus = true)
+                    HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 500.dp)) { page ->
+                        RemoteImage(imageKeys[page], Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 500.dp),
+                            contentScale = ContentScale.Fit, publicCache = post.visibility == "public", showStatus = true)
+                    }
+                    if (imageKeys.size > 1) Text("${pager.currentPage + 1}/${imageKeys.size}",
+                        Modifier.align(Alignment.TopEnd).background(MaterialTheme.colorScheme.surface.copy(alpha = .8f))
+                            .padding(8.dp), style = MaterialTheme.typography.labelMedium)
                     if (burst.value > 0f) Icon(Icons.Filled.Favorite, contentDescription = null,
                         tint = androidx.compose.ui.graphics.Color.White,
                         modifier = Modifier.size(80.dp).graphicsLayer {
@@ -291,7 +323,7 @@ private fun FeedPostCard(
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                val scale by animateFloatAsState(if (post.viewerLiked) 1.15f else 1f, label = "Like")
+                val scale by animateFloatAsState(if (post.viewerLiked && !org.ekusa.ekusapp.core.design.ThemePreference.reducedMotion) 1.15f else 1f, label = "Like")
                 IconButton(onClick = { likeWithFeedback() }) {
                     Icon(if (post.viewerLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                         if (post.viewerLiked) "Unlike" else "Like",

@@ -59,6 +59,8 @@ data class MessagingState(
     val activeConversationId: String? = null,
     val messages: List<ConversationMessage> = emptyList(),
     val imageLinks: Map<String, String> = emptyMap(),
+    val voiceLinks: Map<String, String> = emptyMap(),
+    val reactions: Map<String, List<ReactionRow>> = emptyMap(),
     val privacy: Map<String, MessagePrivacy> = emptyMap(),
     val openedPhoto: Bitmap? = null,
     val photoOpening: Boolean = false,
@@ -91,7 +93,7 @@ private data class CachedChat(
 )
 
 @HiltViewModel
-class MessagingViewModel @Inject constructor(private val supabase: SupabaseClient, private val images: ImageStore, private val offline: OfflineCache) : ViewModel() {
+class MessagingViewModel @Inject constructor(private val supabase: SupabaseClient, private val images: ImageStore, private val offline: OfflineCache, private val voice: VoiceStore) : ViewModel() {
     private val mutableState = MutableStateFlow(MessagingState())
     val state: StateFlow<MessagingState> = mutableState.asStateFlow()
     fun currentUserId(): String? = userId ?: supabase.auth.currentSessionOrNull()?.user?.id
@@ -229,6 +231,34 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
             }
         }
     }
+
+    suspend fun downloadVoice(key: String): java.io.File = voice.download(key)
+
+    fun sendVoice(file: java.io.File, replyTo: String?, lifetime: Int?) {
+        val conversation = mutableState.value.activeConversationId ?: return
+        if (mutableState.value.sending) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(sending = true, error = null)
+            try {
+                val key = voice.upload(file, conversation)
+                supabase.postgrest.rpc("send_voice_message", buildJsonObject {
+                    put("target_conversation", conversation); put("audio_key", key)
+                    if (replyTo != null) put("reply_id", replyTo)
+                    if (lifetime != null) put("lifetime_seconds", lifetime)
+                })
+                mutableState.value = mutableState.value.copy(sending = false, draftVersion = mutableState.value.draftVersion + 1)
+                loadMessages(conversation)
+                refreshInbox()
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(sending = false, error = error.userMessage("Could not send voice message."))
+            }
+        }
+    }
+
+    private suspend fun loadReactions(ids: List<String>): Map<String, List<ReactionRow>> = if (ids.isEmpty()) emptyMap() else
+        supabase.postgrest.rpc("get_message_reactions", buildJsonObject {
+            put("target_ids", kotlinx.serialization.json.JsonArray(ids.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+        }).decodeList<ReactionRow>().groupBy { it.messageId }
 
     fun sendDraft(body: String, photo: Uri?, replyTo: String?, lifetime: Int?, once: Boolean) {
         val conversation = mutableState.value.activeConversationId ?: return
@@ -449,6 +479,15 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
         }
     }
 
+    fun refreshReactions(conversationId: String) = viewModelScope.launch {
+        val current = mutableState.value
+        if (current.activeConversationId != conversationId) return@launch
+        runCatching { loadReactions(current.messages.map { it.id }) }.onSuccess { reactions ->
+            if (mutableState.value.activeConversationId == conversationId)
+                mutableState.value = mutableState.value.copy(reactions = reactions)
+        }
+    }
+
     fun react(message: ConversationMessage, reaction: String = "like") {
         val me = userId ?: return
         viewModelScope.launch {
@@ -462,6 +501,8 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
                     if (existing != null) supabase.from("message_reactions").delete { filter { eq("message_id", message.id); eq("member_id", me) } }
                     supabase.from("message_reactions").insert(ReactionChange(message.id, me, reaction))
                 }
+                val reactions = loadReactions(mutableState.value.messages.map { it.id })
+                mutableState.value = mutableState.value.copy(reactions = reactions)
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(error = error.userMessage("Could not react to message."))
             }
@@ -503,8 +544,16 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
                         it.kind == "photo" && privacy[it.id]?.viewOnce == false && it.deletedAt == null
                     }.map { it.id })
                 }.getOrDefault(emptyMap())
+                val voiceLinks = runCatching {
+                    val ids = messages.filter { it.kind == "voice" && it.deletedAt == null }.map { it.id }
+                    if (ids.isEmpty()) emptyMap() else supabase.postgrest.rpc("get_voice_links", buildJsonObject {
+                        put("target_ids", kotlinx.serialization.json.JsonArray(ids.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+                    }).decodeList<org.ekusa.ekusapp.core.media.ImageLink>().associate { it.targetId to it.objectKey }
+                }.getOrDefault(emptyMap())
+                val reactions = runCatching { loadReactions(messages.map { it.id }) }.getOrDefault(emptyMap())
                 if (mutableState.value.activeConversationId != conversationId) return@launch
-                mutableState.value = mutableState.value.copy(loadingMessages = false, messages = messages, imageLinks = links, privacy = privacy, cachedMessages = false)
+                mutableState.value = mutableState.value.copy(loadingMessages = false, messages = messages, imageLinks = links,
+                    voiceLinks = voiceLinks, reactions = reactions, privacy = privacy, cachedMessages = false)
                 val safe = messages.filter { privacy[it.id]?.let { p -> !p.viewOnce && p.expiresAt == null } == true && it.deletedAt == null }
                 val ids = safe.map { it.id }.toSet()
                 withContext(Dispatchers.IO) {

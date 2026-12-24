@@ -116,6 +116,10 @@ fun ChatSkeleton() {
 
 @Composable
 fun SkeletonBlock(modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(12.dp)) {
+    if (ThemePreference.reducedMotion) {
+        Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant))
+        return
+    }
     val transition = rememberInfiniteTransition(label = "Skeleton shimmer")
     val phase by transition.animateFloat(-1f, 2f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "Shimmer")
     val base = MaterialTheme.colorScheme.surfaceVariant

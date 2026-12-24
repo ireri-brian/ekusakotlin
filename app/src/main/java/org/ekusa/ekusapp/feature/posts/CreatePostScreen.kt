@@ -1,6 +1,10 @@
 package org.ekusa.ekusapp.feature.posts
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import org.ekusa.ekusapp.core.design.CreateSpark
@@ -39,12 +43,18 @@ fun CreatePostScreen(initialMode: String = "choose", viewModel: SocialFeedViewMo
     var visibility by rememberSaveable { mutableStateOf("public") }
     var comments by rememberSaveable { mutableStateOf("everyone") }
     var photo by rememberSaveable { mutableStateOf<String?>(null) }
+    var extraPhotos by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { selected ->
+        val all = (listOfNotNull(photo) + extraPhotos + selected.map(Uri::toString)).distinct().take(10)
+        photo = all.firstOrNull()
+        extraPhotos = ArrayList(all.drop(1))
+    }
     var editingPhoto by rememberSaveable { mutableStateOf(false) }
     var submitted by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { viewModel.loadComposerProfile() }
     LaunchedEffect(state.info, state.saving) {
         if (submitted && !state.saving && state.info == "Post shared.") {
-            body = ""; photo = null; submitted = false
+            body = ""; photo = null; extraPhotos = arrayListOf(); submitted = false
         }
         if (!state.saving && state.error != null) submitted = false
     }
@@ -61,7 +71,7 @@ fun CreatePostScreen(initialMode: String = "choose", viewModel: SocialFeedViewMo
                 onClick = {
                     viewModel.clearFeedback()
                     submitted = true
-                    viewModel.createPost(body, visibility, comments, photo?.let(Uri::parse))
+                    viewModel.createPost(body, visibility, comments, photos = (listOfNotNull(photo) + extraPhotos).map(Uri::parse))
                 }) { Text(if (state.saving) "Posting…" else "Post") }
         }
         if (mode == "choose") {
@@ -115,7 +125,26 @@ fun CreatePostScreen(initialMode: String = "choose", viewModel: SocialFeedViewMo
                             Icon(Icons.Outlined.AddPhotoAlternate, null)
                             Text(if (photo == null) "  Add photo" else "  Edit photo")
                         }
-                        if (photo != null) TextButton(onClick = { photo = null }) { Text("Remove") }
+                        TextButton(enabled = !state.saving && (if (photo == null) 0 else 1) + extraPhotos.size < 10,
+                            onClick = { pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                            Text("Select photos")
+                        }
+                        if (photo != null) TextButton(onClick = {
+                            photo = extraPhotos.firstOrNull()
+                            extraPhotos = ArrayList(extraPhotos.drop(1))
+                        }) { Text("Remove") }
+                    }
+                    if (extraPhotos.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            extraPhotos.forEach { uri ->
+                                Box {
+                                    AsyncImage(model = Uri.parse(uri), contentDescription = "Additional post photo",
+                                        modifier = Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                                    Text("×", Modifier.align(Alignment.TopEnd).background(MaterialTheme.colorScheme.surface)
+                                        .clickable { extraPhotos = ArrayList(extraPhotos.filterNot { it == uri }) }.padding(4.dp))
+                                }
+                            }
+                        }
                     }
                     Text("JPEG, PNG or WebP · up to 4 MB", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)

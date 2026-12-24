@@ -62,6 +62,8 @@ import org.ekusa.ekusapp.feature.auth.AuthScreen
 import org.ekusa.ekusapp.feature.auth.AuthViewModel
 import org.ekusa.ekusapp.feature.membership.MemberDirectoryScreen
 import org.ekusa.ekusapp.feature.profile.ProfileEditorScreen
+import org.ekusa.ekusapp.feature.posts.CommunitySearchScreen
+import org.ekusa.ekusapp.feature.posts.SavedCollectionsScreen
 import org.ekusa.ekusapp.feature.posts.CreatePostScreen
 import org.ekusa.ekusapp.feature.posts.SocialFeedScreen
 import org.ekusa.ekusapp.feature.posts.HomeCommunityPreview
@@ -194,7 +196,7 @@ private fun MainNavigation(
     var createMenu by remember { mutableStateOf(false) }
     Scaffold(
         floatingActionButton = {
-            if (currentRoute != "create" && currentRoute != "compose-post" && currentRoute != "compose-instant" && !chatOpen) {
+            if (currentRoute != "create" && currentRoute != "compose-post" && currentRoute != "compose-instant" && currentRoute != "community-search" && currentRoute != "saved-collections" && !chatOpen) {
                 Box {
                     FloatingActionButton(onClick = {
                         haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
@@ -231,7 +233,7 @@ private fun MainNavigation(
                             }
                         },
                         icon = {
-                            val scale by animateFloatAsState(if (currentRoute == destination.route) 1.12f else 1f, label = "Navigation icon")
+                            val scale by animateFloatAsState(if (currentRoute == destination.route && !ThemePreference.reducedMotion) 1.12f else 1f, label = "Navigation icon")
                             Box(Modifier.size(42.dp).clip(CircleShape)
                                 .background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(
                                     MaterialTheme.colorScheme.primary.copy(alpha = if (currentRoute == destination.route) .32f else 0f),
@@ -282,8 +284,10 @@ private fun MainNavigation(
                 }
             }
             NavHost(navController = navController, startDestination = "home", modifier = Modifier.weight(1f),
-                enterTransition = { fadeIn() }, exitTransition = { fadeOut() },
-                popEnterTransition = { fadeIn() }, popExitTransition = { fadeOut() }) {
+                enterTransition = { if (ThemePreference.reducedMotion) androidx.compose.animation.EnterTransition.None else fadeIn() },
+                exitTransition = { if (ThemePreference.reducedMotion) androidx.compose.animation.ExitTransition.None else fadeOut() },
+                popEnterTransition = { if (ThemePreference.reducedMotion) androidx.compose.animation.EnterTransition.None else fadeIn() },
+                popExitTransition = { if (ThemePreference.reducedMotion) androidx.compose.animation.ExitTransition.None else fadeOut() }) {
                 destinations.forEach { destination ->
                     composable(destination.route) {
                         when (destination.route) {
@@ -299,6 +303,8 @@ private fun MainNavigation(
                                 HomeMenu(
                                     canManageAnnouncements = announcementState.permissions.canPublish || announcementState.permissions.canPin || announcementState.permissions.canReadership,
                                     canAdminister = administrationState.capabilities.hasAdministrationAccess || administrationState.capabilities.isSuspended,
+                                    onSearch = { navController.navigate("community-search") },
+                                    onSaved = { navController.navigate("saved-collections") },
                                     onNotifications = { navController.navigate("notifications") },
                                     onAnnouncements = { navController.navigate("manage-announcements") },
                                     onAdministration = { navController.navigate("administration") },
@@ -322,6 +328,8 @@ private fun MainNavigation(
                         }
                     }
                 }
+                composable("community-search") { CommunitySearchScreen(onBack = { navController.popBackStack() }) }
+                composable("saved-collections") { SavedCollectionsScreen(onBack = { navController.popBackStack() }) }
                 composable("compose-post") { CreatePostScreen(initialMode = "post") }
                 composable("compose-instant") { CreatePostScreen(initialMode = "instant") }
                 composable("notifications") {
@@ -350,6 +358,8 @@ private fun MainNavigation(
 private fun HomeMenu(
     canManageAnnouncements: Boolean,
     canAdminister: Boolean,
+    onSearch: () -> Unit,
+    onSaved: () -> Unit,
     onNotifications: () -> Unit,
     onAnnouncements: () -> Unit,
     onAdministration: () -> Unit,
@@ -364,6 +374,8 @@ private fun HomeMenu(
         androidx.compose.foundation.layout.Box {
             IconButton(onClick = { expanded = true }) { Icon(Icons.Outlined.Menu, contentDescription = "Home menu") }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                DropdownMenuItem(text = { Text("Search community") }, onClick = { expanded = false; onSearch() })
+                DropdownMenuItem(text = { Text("Saved collections") }, onClick = { expanded = false; onSaved() })
                 DropdownMenuItem(text = { Text("Notifications") }, onClick = { expanded = false; onNotifications() })
                 if (canManageAnnouncements) {
                     DropdownMenuItem(text = { Text("Publish and manage announcements") }, onClick = { expanded = false; onAnnouncements() })
@@ -470,6 +482,20 @@ private fun AccountScreen(userId: String, email: String, onSignOut: () -> Unit, 
                                 onClick = { ThemePreference.appearance(context, newWallpaper = wallpaper) }, label = { Text(wallpaper) })
                         }
                     }
+                    Text("Accessibility", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Reduce motion")
+                        androidx.compose.material3.Switch(checked = ThemePreference.reducedMotion,
+                            onCheckedChange = { ThemePreference.accessibility(context, motion = it) })
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("High contrast")
+                        androidx.compose.material3.Switch(checked = ThemePreference.highContrast,
+                            onCheckedChange = { ThemePreference.accessibility(context, contrast = it) })
+                    }
+                    Text("Text size")
+                    androidx.compose.material3.Slider(value = ThemePreference.textScale,
+                        onValueChange = { ThemePreference.accessibility(context, scale = it) }, valueRange = 1f..1.5f)
                     org.ekusa.ekusapp.core.update.AppVersionSettings()
                     androidx.compose.material3.TextButton(onClick = onInterests) { Text("Personalize interests") }
                 }

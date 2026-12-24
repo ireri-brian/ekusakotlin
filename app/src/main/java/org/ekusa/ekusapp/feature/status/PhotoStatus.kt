@@ -1,6 +1,7 @@
 package org.ekusa.ekusapp.feature.status
 
 import android.net.Uri
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -81,6 +82,10 @@ data class PhotoStatus(
     @SerialName("created_at") val createdAt: String? = null,
 )
 
+@Serializable
+data class StoryViewer(@SerialName("viewer_id") val id: String, @SerialName("full_name") val fullName: String,
+    val username: String, @SerialName("viewed_at") val viewedAt: String)
+
 data class PhotoStatusState(val items: List<PhotoStatus> = emptyList(), val saving: Boolean = false, val error: String? = null, val published: Boolean = false, val loading: Boolean = true, val cached: Boolean = false)
 
 @HiltViewModel
@@ -111,6 +116,13 @@ class PhotoStatusViewModel @Inject constructor(private val supabase: SupabaseCli
             mutableState.value = mutableState.value.copy(loading = false, error = if (mutableState.value.cached) null else error.userMessage("Could not load photo statuses."))
         }
     }
+
+    fun recordView(id: String) = viewModelScope.launch {
+        runCatching { supabase.postgrest.rpc("record_story_view", buildJsonObject { put("target_story", id) }) }
+    }
+
+    suspend fun viewers(id: String): List<StoryViewer> =
+        supabase.postgrest.rpc("get_story_viewers", buildJsonObject { put("target_story", id) }).decodeList<StoryViewer>()
 
     fun consumePublished() { mutableState.value = mutableState.value.copy(published = false) }
 
@@ -151,6 +163,7 @@ fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
     org.ekusa.ekusapp.core.network.RefreshOnReconnect { viewModel.refresh() }
     var composing by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<PhotoStatus?>(null) }
+    var viewersFor by remember { mutableStateOf<PhotoStatus?>(null) }
     var deleting by remember { mutableStateOf<PhotoStatus?>(null) }
     val me = viewModel.currentUserId()
     val groups = state.items.groupBy { it.authorId }.toList().sortedByDescending { it.first == me }.toMap()
@@ -203,10 +216,14 @@ fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
         val stories = groups.values.flatten()
         var index by remember(first.id) { mutableStateOf(stories.indexOfFirst { it.id == first.id }.coerceAtLeast(0)) }
         val status = stories.getOrNull(index) ?: first
+        LaunchedEffect(status.id) { if (status.authorId != me) viewModel.recordView(status.id) }
         val progress = remember { Animatable(0f) }
         LaunchedEffect(index) {
             progress.snapTo(0f)
-            progress.animateTo(1f, tween(8000, easing = LinearEasing))
+            if (org.ekusa.ekusapp.core.design.ThemePreference.reducedMotion) {
+                progress.snapTo(1f)
+                kotlinx.coroutines.delay(8000)
+            } else progress.animateTo(1f, tween(8000, easing = LinearEasing))
             if (index < stories.lastIndex) index++ else viewing = null
         }
         Dialog(onDismissRequest = { viewing = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -225,7 +242,10 @@ fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(status.fullName, color = Color.White, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.weight(1f))
-                    if (status.authorId == me) TextButton(onClick = { deleting = status }) { Text("Delete", color = Color.White) }
+                    if (status.authorId == me) {
+                        TextButton(onClick = { viewersFor = status }) { Text("Viewers", color = Color.White) }
+                        TextButton(onClick = { deleting = status }) { Text("Delete", color = Color.White) }
+                    }
                     TextButton(onClick = { viewing = null }) { Text("Close", color = Color.White) }
                 }
                 Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)).pointerInput(index, stories.size) {
@@ -249,7 +269,9 @@ fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
                         },
                     )
                 }, contentAlignment = Alignment.Center) {
-                    AnimatedContent(targetState = status, label = "Story transition", transitionSpec = {
+                    if (org.ekusa.ekusapp.core.design.ThemePreference.reducedMotion) {
+                        RemoteImage(status.imageKey, Modifier.fillMaxSize(), "Story by ${status.fullName}", showStatus = true)
+                    } else AnimatedContent(targetState = status, label = "Story transition", transitionSpec = {
                         val forward = stories.indexOfFirst { it.id == targetState.id } >= stories.indexOfFirst { it.id == initialState.id }
                         slideInHorizontally(animationSpec = tween(260)) { if (forward) it else -it } togetherWith
                             slideOutHorizontally(animationSpec = tween(260)) { if (forward) -it else it }
@@ -264,6 +286,24 @@ fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
                 }
             }
         }
+    }
+    viewersFor?.let { story ->
+        var viewers by remember(story.id) { mutableStateOf<List<StoryViewer>?>(null) }
+        var failed by remember(story.id) { mutableStateOf(false) }
+        LaunchedEffect(story.id) {
+            try { viewers = viewModel.viewers(story.id) } catch (_: Exception) { failed = true }
+        }
+        AlertDialog(onDismissRequest = { viewersFor = null }, title = { Text("Story viewers") },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    when {
+                        failed -> Text("Could not load viewers.")
+                        viewers == null -> Text("Loading…")
+                        viewers!!.isEmpty() -> Text("No viewers yet.")
+                        else -> viewers!!.forEach { Text("${it.fullName} · @${it.username}", Modifier.padding(6.dp)) }
+                    }
+                }
+            }, confirmButton = { TextButton(onClick = { viewersFor = null }) { Text("Close") } })
     }
     deleting?.let { story ->
         AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete your story?") },

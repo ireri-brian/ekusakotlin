@@ -16,9 +16,16 @@ import kotlin.math.sin
 /** A small animated sparkle mark used for creation actions. */
 @Composable
 fun CreateSpark(modifier: Modifier = Modifier, tint: Color, active: Boolean = false) {
-    val motion = rememberInfiniteTransition(label = "Create sparkle")
-    val phase by motion.animateFloat(0f, 360f, infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "Orbit")
-    val pulse by motion.animateFloat(.92f, 1.06f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "Pulse")
+    val phase: Float
+    val pulse: Float
+    if (ThemePreference.reducedMotion || !active) {
+        phase = 0f
+        pulse = 1f
+    } else {
+        val motion = rememberInfiniteTransition(label = "Create sparkle")
+        phase = motion.animateFloat(0f, 360f, infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "Orbit").value
+        pulse = motion.animateFloat(.92f, 1.06f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "Pulse").value
+    }
     Canvas(modifier) {
         val center = Offset(size.width / 2, size.height / 2)
         val r = size.minDimension / 2

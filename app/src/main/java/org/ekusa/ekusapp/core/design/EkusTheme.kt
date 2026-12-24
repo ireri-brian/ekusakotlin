@@ -33,6 +33,12 @@ object ThemePreference {
         private set
     var wallpaper by mutableStateOf("Plain")
         private set
+    var reducedMotion by mutableStateOf(false)
+        private set
+    var highContrast by mutableStateOf(false)
+        private set
+    var textScale by mutableStateOf(1f)
+        private set
     val accents = mapOf("Blue" to Color(0xFF165FD1), "Violet" to Color(0xFF6744B8),
         "Rose" to Color(0xFFB52F62), "Forest" to Color(0xFF197456))
     fun load(context: Context) {
@@ -40,12 +46,22 @@ object ThemePreference {
         mode = prefs.getString("mode", "System") ?: "System"
         accent = prefs.getString("accent", "Blue") ?: "Blue"
         wallpaper = prefs.getString("wallpaper", "Plain") ?: "Plain"
+        reducedMotion = prefs.getBoolean("reduced_motion", false)
+        highContrast = prefs.getBoolean("high_contrast", false)
+        textScale = prefs.getFloat("text_scale", 1f).coerceIn(1f, 1.5f)
     }
     fun appearance(context: Context, newAccent: String = accent, newWallpaper: String = wallpaper) {
         accent = newAccent
         wallpaper = newWallpaper
         context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit()
             .putString("accent", accent).putString("wallpaper", wallpaper).apply()
+    }
+    fun accessibility(context: Context, motion: Boolean = reducedMotion, contrast: Boolean = highContrast, scale: Float = textScale) {
+        reducedMotion = motion
+        highContrast = contrast
+        textScale = scale.coerceIn(1f, 1.5f)
+        context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().putBoolean("reduced_motion", motion)
+            .putBoolean("high_contrast", contrast).putFloat("text_scale", textScale).apply()
     }
     fun save(context: Context, value: String) {
         mode = value
@@ -126,14 +142,25 @@ fun EkusTheme(content: @Composable () -> Unit) {
         else -> if (darkTheme) DarkColors else LightColors
     }
     val accent = ThemePreference.accents[ThemePreference.accent]
-    MaterialTheme(
-        colorScheme = if (accent == null || ThemePreference.accent == "Blue") base else base.copy(
+    val colors = if (accent == null || ThemePreference.accent == "Blue") base else base.copy(
             primary = if (darkTheme) androidx.compose.ui.graphics.lerp(accent, Color.White, .48f) else accent,
             onPrimary = if (darkTheme) Color(0xFF171923) else Color.White,
             primaryContainer = if (darkTheme) androidx.compose.ui.graphics.lerp(accent, Color.Black, .45f)
                 else androidx.compose.ui.graphics.lerp(accent, Color.White, .88f),
             onPrimaryContainer = if (darkTheme) Color.White else androidx.compose.ui.graphics.lerp(accent, Color.Black, .65f),
-        ),
-        content = content,
-    )
+        )
+    val accessibleColors = if (ThemePreference.highContrast) colors.copy(
+        background = if (darkTheme) Color.Black else Color.White,
+        surface = if (darkTheme) Color.Black else Color.White,
+        onBackground = if (darkTheme) Color.White else Color.Black,
+        onSurface = if (darkTheme) Color.White else Color.Black,
+        onSurfaceVariant = if (darkTheme) Color.White else Color.Black,
+        outline = if (darkTheme) Color.White else Color.Black,
+    ) else colors
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * ThemePreference.textScale)
+    ) {
+        MaterialTheme(colorScheme = accessibleColors, content = content)
+    }
 }

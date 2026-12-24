@@ -29,6 +29,15 @@ import org.ekusa.ekusapp.R
 
 @Composable
 fun EkusLoadingIndicator(modifier: Modifier = Modifier, message: String = "Getting things ready") {
+    if (ThemePreference.reducedMotion) {
+        Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
+            Image(painterResource(R.drawable.ekusa_logo), "EKUSA", Modifier.size(88.dp))
+            Spacer(Modifier.height(18.dp))
+            Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
     val transition = rememberInfiniteTransition(label = "ekusa-loading")
     val rotation = transition.animateFloat(
         initialValue = 0f,

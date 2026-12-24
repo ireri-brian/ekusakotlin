@@ -7,6 +7,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -277,6 +278,7 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
     var profile by remember { mutableStateOf<ProfileTarget?>(null) }
     var mediaError by remember { mutableStateOf<String?>(null) }
     var preparing by remember { mutableStateOf(false) }
+    var voiceActive by remember(conversationId, state.draftVersion) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     var lastVersion by remember { mutableIntStateOf(state.draftVersion) }
@@ -320,6 +322,7 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
         while (true) {
             delay(12_000)
             if (item?.kind == "direct") viewModel.refreshReceipts(conversationId)
+            viewModel.refreshReactions(conversationId)
         }
     }
     LaunchedEffect(conversationId) {
@@ -379,9 +382,10 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
                     val quoted = message.replyTo?.let { id -> state.messages.firstOrNull { it.id == id } }
                     ChatBubble(message, quoted, state.imageLinks[message.id], state.privacy[message.id],
                         message.senderId == me, item?.kind == "group", tone, state.receipts[message.id] ?: "sent",
-                        gallery = photoGallery,
+                        gallery = photoGallery, voiceKey = state.voiceLinks[message.id],
+                        reactions = state.reactions[message.id].orEmpty(), loadVoice = viewModel::downloadVoice,
                         onOpen = { viewModel.openOnce(message.id) }, onReply = { reply = message },
-                        onReact = { viewModel.react(message) }, onDelete = { viewModel.deleteMessage(message) },
+                        onReact = { reaction -> viewModel.react(message, reaction) }, onDelete = { viewModel.deleteMessage(message) },
                         onRetryPhoto = { viewModel.refreshMessages(conversationId) })
                 }
             }
@@ -411,10 +415,15 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
             }
         }
         mediaError?.let { Text(it, Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error) }
+        if ((text.isBlank() && photo == null) || voiceActive) key(conversationId, state.draftVersion) {
+            VoiceComposer(enabled = !state.sending, onActiveChanged = { voiceActive = it }) { file ->
+                viewModel.sendVoice(file, reply?.id, lifetime)
+            }
+        }
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box {
-                IconButton(enabled = !state.sending && !preparing, onClick = { mediaMenu = true },
+                IconButton(enabled = !state.sending && !preparing && !voiceActive, onClick = { mediaMenu = true },
                     modifier = Modifier.clip(CircleShape).background(tone.color.copy(alpha = 0.12f))) {
                     Icon(Icons.Outlined.CameraAlt, "Add photo", tint = tone.color)
                 }
@@ -438,14 +447,14 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
                 }
             }
             TextField(value = text, onValueChange = { text = it.take(6000); viewModel.updateTyping(it.isNotBlank()) },
-                modifier = Modifier.weight(1f), enabled = !state.sending, maxLines = 4,
+                modifier = Modifier.weight(1f), enabled = !state.sending && !voiceActive, maxLines = 4,
                 placeholder = { Text(if (photo != null) "Add a caption" else "Message") },
                 shape = RoundedCornerShape(26.dp), colors = TextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                     disabledIndicatorColor = Color.Transparent))
-            FilledIconButton(enabled = !state.sending && !preparing && (text.isNotBlank() || photo != null),
+            FilledIconButton(enabled = !state.sending && !preparing && !voiceActive && (text.isNotBlank() || photo != null),
                 onClick = {
                     haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                     viewModel.sendDraft(text, photo?.let { Uri.parse(it) }, reply?.id, lifetime, once)
@@ -502,9 +511,12 @@ private fun ChatBubble(
     tone: ChatTone,
     receipt: String,
     gallery: List<String>,
+    voiceKey: String?,
+    reactions: List<ReactionRow>,
+    loadVoice: suspend (String) -> File,
     onOpen: () -> Unit,
     onReply: () -> Unit,
-    onReact: () -> Unit,
+    onReact: (String) -> Unit,
     onDelete: () -> Unit,
     onRetryPhoto: () -> Unit,
 ) {
@@ -514,12 +526,12 @@ private fun ChatBubble(
     var drag by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     val threshold = with(LocalDensity.current) { 60.dp.toPx() }
-    val offset by animateFloatAsState(drag, animationSpec = androidx.compose.animation.core.tween(if (dragging) 0 else 180), label = "Reply swipe")
+    val offset by animateFloatAsState(drag, animationSpec = androidx.compose.animation.core.tween(if (dragging || org.ekusa.ekusapp.core.design.ThemePreference.reducedMotion) 0 else 180), label = "Reply swipe")
     val latestReply by rememberUpdatedState(onReply)
     var entered by remember(message.id) { mutableStateOf(false) }
     LaunchedEffect(message.id) { entered = true }
     val appearance by animateFloatAsState(if (entered) 1f else 0f,
-        animationSpec = androidx.compose.animation.core.tween(180), label = "Message arrival")
+        animationSpec = androidx.compose.animation.core.tween(if (org.ekusa.ekusapp.core.design.ThemePreference.reducedMotion) 0 else 180), label = "Message arrival")
     Row(Modifier.fillMaxWidth().graphicsLayer { alpha = appearance; translationY = (1f - appearance) * 8.dp.toPx() }, horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Box(Modifier.offset { IntOffset(offset.roundToInt(), 0) }.pointerInput(message.id) {
             detectHorizontalDragGestures(
@@ -543,7 +555,7 @@ private fun ChatBubble(
             Surface(
                 modifier = Modifier.widthIn(max = 320.dp).combinedClickable(
                     onClick = {}, onLongClick = { menu = true },
-                    onDoubleClick = { if (message.deletedAt == null) onReact() },
+                    onDoubleClick = { if (message.deletedAt == null) onReact("like") },
                 ),
                 shape = bubbleShape,
                 color = if (mine) tone.color else MaterialTheme.colorScheme.surface,
@@ -572,6 +584,10 @@ private fun ChatBubble(
                             colors = ButtonDefaults.textButtonColors(contentColor = if (mine) Color.White else tone.color)) {
                             Text(if (mine) "View once photo" else if (privacy.opened) "Photo opened" else "Open photo once")
                         }
+                        message.kind == "voice" -> {
+                            if (voiceKey != null) VoicePlayer(load = { loadVoice(voiceKey) })
+                            else Text("Voice message unavailable")
+                        }
                         message.kind == "photo" -> {
                             if (imageKey != null) ChatPhotoImage(
                                 Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(12.dp))
@@ -580,6 +596,15 @@ private fun ChatBubble(
                             if (message.body.isNotBlank()) Text(message.body, style = MaterialTheme.typography.bodyLarge)
                         }
                         else -> Text(message.body, style = MaterialTheme.typography.bodyLarge)
+                    }
+                    if (reactions.isNotEmpty()) Row(
+                        Modifier.then(if (org.ekusa.ekusapp.core.design.ThemePreference.reducedMotion) Modifier else Modifier.animateContentSize()).clip(CircleShape).background(tone.color.copy(alpha = .18f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        reactions.groupBy { it.reaction }.forEach { (reaction, entries) ->
+                            AnimatedReaction(reaction, entries.size)
+                        }
                     }
                     if (mine) {
                         Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
@@ -594,7 +619,9 @@ private fun ChatBubble(
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 if (message.deletedAt == null) {
                     DropdownMenuItem(text = { Text("Reply") }, onClick = { menu = false; onReply() })
-                    DropdownMenuItem(text = { Text("React") }, onClick = { menu = false; onReact() })
+                    listOf("like", "love", "laugh", "sad", "wow").forEach { reaction ->
+                        DropdownMenuItem(text = { Text(reactionEmoji(reaction)) }, onClick = { menu = false; onReact(reaction) })
+                    }
                 }
                 DropdownMenuItem(text = { Text("See more") }, onClick = { menu = false; details = true })
                 if (mine && message.deletedAt == null) DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
@@ -614,6 +641,10 @@ private fun ChatBubble(
 }
 @Composable
 private fun TypingDots(color: Color) {
+    if (org.ekusa.ekusapp.core.design.ThemePreference.reducedMotion) {
+        Text("Typing…", style = MaterialTheme.typography.bodySmall, color = color)
+        return
+    }
     val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "Typing")
     val phase by transition.animateFloat(0f, 3f,
         androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900,
@@ -624,4 +655,26 @@ private fun TypingDots(color: Color) {
             Box(Modifier.size(6.dp).background(color.copy(alpha = if (phase.toInt() == index) 1f else .3f), CircleShape))
         }
     }
+}
+
+private fun reactionEmoji(reaction: String): String = when (reaction) {
+    "like" -> "👍"
+    "love" -> "❤️"
+    "laugh" -> "😂"
+    "sad" -> "😢"
+    "wow" -> "😮"
+    else -> reaction
+}
+
+@Composable
+private fun AnimatedReaction(reaction: String, count: Int) {
+    val scale = remember(reaction) { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(reaction, count) {
+        if (!org.ekusa.ekusapp.core.design.ThemePreference.reducedMotion) {
+            scale.snapTo(.85f)
+            scale.animateTo(1f, androidx.compose.animation.core.spring())
+        }
+    }
+    Text(reactionEmoji(reaction) + " " + count,
+        Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }, style = MaterialTheme.typography.labelMedium)
 }
