@@ -81,8 +81,12 @@ class ImageStore @Inject constructor(
         } finally { request.disconnect() }
     }
 
-    suspend fun bitmap(key: String): Bitmap? = withContext(Dispatchers.IO) {
-        val request = connection("?key=" + URLEncoder.encode(key, "UTF-8"))
+    suspend fun bitmap(key: String): Bitmap? = fetchBitmap("?key=" + URLEncoder.encode(key, "UTF-8"))
+
+    suspend fun openOnce(messageId: String): Bitmap? = fetchBitmap("?once=" + URLEncoder.encode(messageId, "UTF-8"))
+
+    private suspend fun fetchBitmap(query: String): Bitmap? = withContext(Dispatchers.IO) {
+        val request = connection(query)
         try {
             if (request.responseCode !in 200..299) return@withContext null
             val bytes = request.inputStream.use { it.readBytes() }

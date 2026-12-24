@@ -40,6 +40,7 @@ import kotlinx.serialization.SerialName
 import org.ekusa.ekusapp.feature.membership.MemberProfile
 import android.net.Uri
 import org.ekusa.ekusapp.core.media.ImageStore
+import android.graphics.Bitmap
 
 data class MessagingState(
     val loading: Boolean = true,
@@ -49,6 +50,9 @@ data class MessagingState(
     val activeConversationId: String? = null,
     val messages: List<ConversationMessage> = emptyList(),
     val imageLinks: Map<String, String> = emptyMap(),
+    val privacy: Map<String, MessagePrivacy> = emptyMap(),
+    val openedPhoto: Bitmap? = null,
+    val photoOpening: Boolean = false,
     val members: List<ConversationMember> = emptyList(),
     val typingMemberIds: Set<String> = emptySet(),
     val onlineMemberIds: Set<String> = emptySet(),
@@ -209,15 +213,19 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
         }
     }
 
-    fun sendMessage(body: String, replyTo: String? = null) {
+    fun sendMessage(body: String, replyTo: String? = null, lifetime: Int? = null) {
         val conversation = mutableState.value.activeConversationId ?: return
-        val sender = userId ?: supabase.auth.currentSessionOrNull()?.user?.id ?: return
+        if (currentUserId() == null) return
         val clean = body.trim()
         if (clean.isEmpty() || clean.length > 6000) return
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(sending = true, error = null)
             try {
-                supabase.from("messages").insert(NewMessage(conversation, sender, clean, "text", replyTo))
+                supabase.postgrest.rpc("send_private_message", buildJsonObject {
+                    put("target_conversation", conversation); put("message_body", clean)
+                    if (replyTo != null) put("reply_id", replyTo)
+                    if (lifetime != null) put("lifetime_seconds", lifetime)
+                })
                 mutableState.value = mutableState.value.copy(sending = false)
                 loadMessages(conversation)
                 refreshInbox()
@@ -227,15 +235,17 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
         }
     }
 
-    fun sendPhoto(uri: Uri, replyTo: String? = null) {
+    fun sendPhoto(uri: Uri, replyTo: String? = null, lifetime: Int? = null, once: Boolean = false) {
         val conversation = mutableState.value.activeConversationId ?: return
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(sending = true, error = null, info = null)
             try {
                 val key = images.upload(uri)
-                supabase.postgrest.rpc("send_image_message", buildJsonObject {
-                    put("target_conversation", conversation); put("image_key", key)
+                supabase.postgrest.rpc("send_private_message", buildJsonObject {
+                    put("target_conversation", conversation); put("message_body", ""); put("image_key", key)
                     if (replyTo != null) put("reply_id", replyTo)
+                    if (lifetime != null) put("lifetime_seconds", lifetime)
+                    put("open_once", once)
                 })
                 mutableState.value = mutableState.value.copy(sending = false, info = "Photo sent.")
                 loadMessages(conversation)
@@ -245,6 +255,23 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
             }
         }
     }
+
+    fun openOnce(messageId: String) {
+        if (mutableState.value.photoOpening) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(photoOpening = true, error = null)
+            try {
+                val photo = images.openOnce(messageId)
+                mutableState.value = mutableState.value.copy(photoOpening = false, openedPhoto = photo,
+                    error = if (photo == null) "Photo already opened or unavailable." else null)
+                mutableState.value.activeConversationId?.let(::loadMessages)
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(photoOpening = false, error = error.userMessage("Could not open photo."))
+            }
+        }
+    }
+
+    fun closeOnce() { mutableState.value = mutableState.value.copy(openedPhoto = null) }
 
     fun deleteMessage(message: ConversationMessage) {
         viewModelScope.launch {
@@ -276,6 +303,10 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
         }
     }
 
+    fun refreshMessages(conversationId: String) {
+        if (mutableState.value.activeConversationId == conversationId) loadMessages(conversationId)
+    }
+
     private fun loadMessages(conversationId: String) {
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(loadingMessages = true)
@@ -284,7 +315,10 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
                     put("target_conversation", conversationId); put("page_size", 80)
                 }).decodeList<ConversationMessage>()
                 val links = images.links("message", messages.map { it.id })
-                mutableState.value = mutableState.value.copy(loadingMessages = false, messages = messages, imageLinks = links)
+                val privacy = supabase.postgrest.rpc("get_chat_message_privacy", buildJsonObject {
+                    put("target_conversation", conversationId)
+                }).decodeList<MessagePrivacy>().associateBy { it.id }
+                mutableState.value = mutableState.value.copy(loadingMessages = false, messages = messages, imageLinks = links, privacy = privacy)
                 messages.lastOrNull()?.let { last ->
                     supabase.postgrest.rpc("mark_conversation_read", buildJsonObject {
                         put("target_conversation", conversationId); put("message_id", last.id)

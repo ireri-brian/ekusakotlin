@@ -4,6 +4,14 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
+data class MessagePrivacy(
+    val id: String,
+    @SerialName("expires_at") val expiresAt: String? = null,
+    @SerialName("view_once") val viewOnce: Boolean = false,
+    val opened: Boolean = false,
+)
+
+@Serializable
 data class ConversationSummary(
     @SerialName("conversation_id") val id: String,
     val kind: String,

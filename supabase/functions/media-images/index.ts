@@ -34,13 +34,22 @@ Deno.serve(async (request) => {
     const { data: { user }, error: authError } = await client.auth.getUser(token)
     if (authError || !user) return reply(401, 'Please sign in again.')
     if (request.method === 'GET') {
-      const key = new URL(request.url).searchParams.get('key')
+      const params = new URL(request.url).searchParams
+      const once = params.get('once')
+      let key = params.get('key')
+      if (once) {
+        const { data, error } = await client.rpc('claim_once_photo', { target_message: once })
+        if (error || !data) return reply(404, 'This photo is unavailable or has already been opened.')
+        key = data
+      }
       if (!key) return reply(400, 'Image key is required.')
-      const { data: allowed, error } = await client.rpc('can_read_image', { image_key: key })
-      if (error || !allowed) return reply(404, 'Image unavailable.')
+      if (!once) {
+        const { data: allowed, error } = await client.rpc('can_read_chat_image', { image_key: key })
+        if (error || !allowed) return reply(404, 'Image unavailable.')
+      }
       const object = await r2.send(new GetObjectCommand({ Bucket: bucket, Key: key }))
       return new Response(object.Body!.transformToWebStream(), {
-        headers: { 'Content-Type': object.ContentType || 'application/octet-stream', 'Cache-Control': 'private, max-age=60' },
+        headers: { 'Content-Type': object.ContentType || 'application/octet-stream', 'Cache-Control': once ? 'no-store' : 'private, max-age=60' },
       })
     }
     if (request.method !== 'POST') return reply(405, 'Method not allowed.')
