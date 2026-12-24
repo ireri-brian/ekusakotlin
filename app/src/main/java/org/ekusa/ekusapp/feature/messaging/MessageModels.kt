@@ -66,3 +66,9 @@ data class ReactionRow(
     @SerialName("member_id") val memberId: String,
     val reaction: String,
 )
+
+@Serializable
+data class DirectReceipt(
+    @SerialName("message_id") val messageId: String,
+    val receipt: String,
+)

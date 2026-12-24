@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -67,7 +68,6 @@ import androidx.compose.ui.platform.LocalContext
 import org.ekusa.ekusapp.MainActivity
 import org.ekusa.ekusapp.BuildConfig
 import org.ekusa.ekusapp.core.design.EkusLoadingIndicator
-import org.ekusa.ekusapp.feature.status.PhotoStatusStrip
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 
@@ -148,6 +148,7 @@ private fun MainNavigation(
     val internetAvailable = rememberInternetAvailability()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
+    var chatOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(userId) {
         notificationViewModel.registerPushInstallation()
@@ -161,7 +162,7 @@ private fun MainNavigation(
     }
     Scaffold(
         bottomBar = {
-            NavigationBar {
+            if (currentRoute != "messages" || !chatOpen) NavigationBar {
                 destinations.forEach { destination ->
                     NavigationBarItem(
                         selected = currentRoute == destination.route,
@@ -228,13 +229,12 @@ private fun MainNavigation(
                                     onAnnouncements = { navController.navigate("manage-announcements") },
                                     onAdministration = { navController.navigate("administration") },
                                 )
-                                PhotoStatusStrip()
                                 AnnouncementsScreen(
                                     onOpenNotifications = { navController.navigate("notifications") },
                                     viewModel = announcementViewModel,
                                 )
                             }
-                            "messages" -> MessagingScreen()
+                            "messages" -> MessagingScreen(onChatOpenChanged = { chatOpen = it })
                             else -> FoundationScreen(destination)
                         }
                     }
@@ -324,8 +324,12 @@ private fun hasValidatedNetwork(connectivityManager: ConnectivityManager): Boole
 private fun ConnectScreen() {
     var showDirectory by rememberSaveable { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize()) {
-        androidx.compose.material3.TextButton(onClick = { showDirectory = !showDirectory }, modifier = Modifier.padding(start = 12.dp, top = 4.dp)) {
-            Text(if (showDirectory) "Back to feed" else "Discover members")
+        Row(
+            modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            androidx.compose.material3.FilterChip(selected = !showDirectory, onClick = { showDirectory = false }, label = { Text("Feed") })
+            androidx.compose.material3.FilterChip(selected = showDirectory, onClick = { showDirectory = true }, label = { Text("Members") })
         }
         if (showDirectory) MemberDirectoryScreen() else SocialFeedScreen()
     }

@@ -56,6 +56,11 @@ data class MessagingState(
     val members: List<ConversationMember> = emptyList(),
     val typingMemberIds: Set<String> = emptySet(),
     val onlineMemberIds: Set<String> = emptySet(),
+    val people: List<MemberProfile> = emptyList(),
+    val peopleLoading: Boolean = false,
+    val peopleError: String? = null,
+    val receipts: Map<String, String> = emptyMap(),
+    val draftVersion: Int = 0,
     val error: String? = null,
     val info: String? = null,
 )
@@ -80,21 +85,112 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
     private var typingCollector: Job? = null
     private var presenceCollector: Job? = null
     private var typingStopJob: Job? = null
+    private var peopleSearchJob: Job? = null
     private var isLocallyTyping = false
     private val typingTimeouts = mutableMapOf<String, Job>()
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init { refreshInbox() }
 
-    fun refreshInbox() {
+    fun refreshInbox(silent: Boolean = false) {
         viewModelScope.launch {
-            mutableState.value = mutableState.value.copy(loading = true, error = null)
+            if (!silent) mutableState.value = mutableState.value.copy(loading = true, error = null)
             try {
                 userId = supabase.auth.currentSessionOrNull()?.user?.id
                 val items = supabase.postgrest.rpc("get_conversation_inbox").decodeList<ConversationSummary>()
                 mutableState.value = mutableState.value.copy(loading = false, conversations = items)
+                runCatching { supabase.postgrest.rpc("ack_chat_delivery") }
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(loading = false, error = error.userMessage("Could not load messages."))
+            }
+        }
+    }
+
+    fun searchPeople(query: String) {
+        peopleSearchJob?.cancel()
+        mutableState.value = mutableState.value.copy(people = emptyList(), peopleLoading = false, peopleError = null)
+        val clean = query.trim().removePrefix("@")
+        if (clean.length < 2) return
+        peopleSearchJob = viewModelScope.launch {
+            delay(300)
+            mutableState.value = mutableState.value.copy(peopleLoading = true)
+            try {
+                val people = supabase.postgrest.rpc("search_member_directory", buildJsonObject {
+                    put("search_text", clean); put("page_size", 40)
+                }).decodeList<MemberProfile>().filter { it.id != currentUserId() }
+                mutableState.value = mutableState.value.copy(people = people, peopleLoading = false)
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(peopleLoading = false, peopleError = error.userMessage("Could not find members."))
+            }
+        }
+    }
+
+    suspend fun findProfile(id: String, username: String): MemberProfile? = runCatching {
+        supabase.postgrest.rpc("search_member_directory", buildJsonObject {
+            put("search_text", username); put("page_size", 80)
+        }).decodeList<MemberProfile>().firstOrNull { it.id == id }
+    }.getOrNull()
+
+    fun startDirectMember(member: MemberProfile) {
+        viewModelScope.launch {
+            try {
+                val id = supabase.postgrest.rpc("create_direct_conversation", buildJsonObject {
+                    put("other_member", member.id)
+                }).decodeAs<String>()
+                if (mutableState.value.conversations.none { it.id == id }) {
+                    val summary = ConversationSummary(id = id, kind = "direct", otherMemberId = member.id,
+                        otherName = member.fullName, otherUsername = member.username)
+                    mutableState.value = mutableState.value.copy(conversations = listOf(summary) + mutableState.value.conversations)
+                }
+                openConversation(id)
+                refreshInbox()
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(peopleError = error.userMessage("Could not start conversation."))
+            }
+        }
+    }
+
+    fun refreshReceipts(conversationId: String) {
+        viewModelScope.launch {
+            runCatching {
+                supabase.postgrest.rpc("get_direct_chat_receipts", buildJsonObject { put("target_conversation", conversationId) })
+                    .decodeList<DirectReceipt>().associate { it.messageId to it.receipt }
+            }.onSuccess { receipts ->
+                if (mutableState.value.activeConversationId == conversationId)
+                    mutableState.value = mutableState.value.copy(receipts = receipts)
+            }
+        }
+    }
+
+    fun sendDraft(body: String, photo: Uri?, replyTo: String?, lifetime: Int?, once: Boolean) {
+        val conversation = mutableState.value.activeConversationId ?: return
+        val clean = body.trim().take(6000)
+        if (mutableState.value.sending || (clean.isEmpty() && photo == null)) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(sending = true, error = null, info = null)
+            try {
+                if (photo != null) {
+                    val key = images.upload(photo)
+                    supabase.postgrest.rpc("send_chat_photo", buildJsonObject {
+                        put("target_conversation", conversation); put("image_key", key); put("caption", clean)
+                        if (replyTo != null) put("reply_id", replyTo)
+                        if (lifetime != null) put("lifetime_seconds", lifetime)
+                        put("open_once", once)
+                    })
+                } else {
+                    supabase.postgrest.rpc("send_private_message", buildJsonObject {
+                        put("target_conversation", conversation); put("message_body", clean)
+                        if (replyTo != null) put("reply_id", replyTo)
+                        if (lifetime != null) put("lifetime_seconds", lifetime)
+                    })
+                }
+                mutableState.value = mutableState.value.copy(sending = false, draftVersion = mutableState.value.draftVersion + 1)
+                loadMessages(conversation)
+                refreshInbox()
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(sending = false, error = error.userMessage("Could not send message."))
             }
         }
     }
@@ -154,6 +250,7 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
             members = emptyList(),
             typingMemberIds = emptySet(),
             onlineMemberIds = emptySet(),
+            receipts = emptyMap(),
             error = null,
         )
         loadMessages(conversationId)
@@ -171,6 +268,7 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
             members = emptyList(),
             typingMemberIds = emptySet(),
             onlineMemberIds = emptySet(),
+            receipts = emptyMap(),
         )
         realtimeCollector?.cancel()
         typingCollector?.cancel()
@@ -308,6 +406,7 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
     }
 
     private fun loadMessages(conversationId: String) {
+        if (mutableState.value.activeConversationId != conversationId) return
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(loadingMessages = true)
             try {
@@ -318,14 +417,20 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
                 val privacy = supabase.postgrest.rpc("get_chat_message_privacy", buildJsonObject {
                     put("target_conversation", conversationId)
                 }).decodeList<MessagePrivacy>().associateBy { it.id }
+                if (mutableState.value.activeConversationId != conversationId) return@launch
                 mutableState.value = mutableState.value.copy(loadingMessages = false, messages = messages, imageLinks = links, privacy = privacy)
                 messages.lastOrNull()?.let { last ->
                     supabase.postgrest.rpc("mark_conversation_read", buildJsonObject {
                         put("target_conversation", conversationId); put("message_id", last.id)
                     })
                 }
+                runCatching { supabase.postgrest.rpc("ack_chat_delivery", buildJsonObject {
+                    put("target_conversation", conversationId)
+                }) }
+                refreshReceipts(conversationId)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(loadingMessages = false, error = error.userMessage("Could not load conversation."))
+                if (mutableState.value.activeConversationId == conversationId)
+                    mutableState.value = mutableState.value.copy(loadingMessages = false, error = error.userMessage("Could not load conversation."))
             }
         }
     }
@@ -335,7 +440,8 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
             try {
                 val members = supabase.postgrest.rpc("get_conversation_members", buildJsonObject { put("target_conversation", conversationId) })
                     .decodeList<ConversationMember>()
-                mutableState.value = mutableState.value.copy(members = members)
+                if (mutableState.value.activeConversationId == conversationId)
+                    mutableState.value = mutableState.value.copy(members = members)
             } catch (_: Exception) { }
         }
     }
@@ -405,6 +511,7 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
     }
 
     override fun onCleared() {
+        peopleSearchJob?.cancel()
         realtimeCollector?.cancel()
         typingCollector?.cancel()
         presenceCollector?.cancel()

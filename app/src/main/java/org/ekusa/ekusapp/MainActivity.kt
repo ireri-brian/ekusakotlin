@@ -12,6 +12,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.ekusa.ekusapp.navigation.EkusApp
 import org.ekusa.ekusapp.core.design.EkusTheme
+import org.ekusa.ekusapp.core.design.EkusLoadingIndicator
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import kotlinx.coroutines.delay
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -26,7 +35,23 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         pendingNotificationId = intent.getStringExtra("notification_id")
         handleAuthDeepLink(intent)
-        setContent { EkusTheme { EkusApp() } }
+        setContent {
+            EkusTheme {
+                var showingLaunch by remember { mutableStateOf(true) }
+                LaunchedEffect(Unit) {
+                    delay(1200)
+                    showingLaunch = false
+                }
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    EkusApp()
+                    if (showingLaunch) {
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                            EkusLoadingIndicator(message = "Growing into greatness")
+                        }
+                    }
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

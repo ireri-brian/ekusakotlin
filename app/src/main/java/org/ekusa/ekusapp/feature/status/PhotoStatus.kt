@@ -1,6 +1,13 @@
 package org.ekusa.ekusapp.feature.status
 
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,7 +26,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -39,7 +54,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import org.ekusa.ekusapp.core.media.ImagePickerButton
+import org.ekusa.ekusapp.core.design.EkusBrandColors
 import org.ekusa.ekusapp.core.media.ImageStore
 import org.ekusa.ekusapp.core.media.RemoteImage
 import org.ekusa.ekusapp.core.network.userMessage
@@ -53,7 +68,7 @@ data class PhotoStatus(
     @SerialName("image_object_key") val imageKey: String,
 )
 
-data class PhotoStatusState(val items: List<PhotoStatus> = emptyList(), val saving: Boolean = false, val error: String? = null)
+data class PhotoStatusState(val items: List<PhotoStatus> = emptyList(), val saving: Boolean = false, val error: String? = null, val published: Boolean = false)
 
 @HiltViewModel
 class PhotoStatusViewModel @Inject constructor(private val supabase: SupabaseClient, private val images: ImageStore) : ViewModel() {
@@ -70,13 +85,19 @@ class PhotoStatusViewModel @Inject constructor(private val supabase: SupabaseCli
         }
     }
 
+    fun consumePublished() { mutableState.value = mutableState.value.copy(published = false) }
+
     fun publish(uri: Uri) = viewModelScope.launch {
-        val author = supabase.auth.currentSessionOrNull()?.user?.id ?: return@launch
-        mutableState.value = mutableState.value.copy(saving = true, error = null)
+        val author = supabase.auth.currentSessionOrNull()?.user?.id
+        if (author == null) {
+            mutableState.value = mutableState.value.copy(error = "Please sign in again to share a story.")
+            return@launch
+        }
+        mutableState.value = mutableState.value.copy(saving = true, error = null, published = false)
         try {
             val key = images.upload(uri)
             supabase.from("image_statuses").insert(buildJsonObject { put("author_id", author); put("image_object_key", key) })
-            mutableState.value = mutableState.value.copy(saving = false)
+            mutableState.value = mutableState.value.copy(saving = false, published = true)
             refresh()
         } catch (error: Exception) {
             mutableState.value = mutableState.value.copy(saving = false, error = error.userMessage("Could not share status."))
@@ -84,40 +105,65 @@ class PhotoStatusViewModel @Inject constructor(private val supabase: SupabaseCli
     }
 }
 
+
 @Composable
 fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var selected by remember { mutableStateOf<Uri?>(null) }
     var composing by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<PhotoStatus?>(null) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Photo status", style = MaterialTheme.typography.titleMedium)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { TextButton(onClick = { composing = true }) { Text("+ Add status") } }
+    androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.refresh() }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Stories", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text("24 hours", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            item {
+                Column(Modifier.width(74.dp).clickable { composing = true }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(Modifier.size(68.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                        Text("+", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                    Text("Your story", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                }
+            }
             items(state.items, key = { it.id }) { status ->
-                Column(Modifier.width(90.dp)) {
-                    RemoteImage(status.imageKey, Modifier.width(90.dp).height(72.dp), "Status by ${status.fullName}")
-                    TextButton(onClick = { viewing = status }) { Text(status.fullName, maxLines = 1) }
+                Column(Modifier.width(74.dp).clickable { viewing = status }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(
+                        Modifier.size(68.dp).border(3.dp, Brush.sweepGradient(EkusBrandColors.loginGradient), CircleShape).padding(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        RemoteImage(status.imageKey, Modifier.size(58.dp).clip(CircleShape), "Story by ${status.fullName}", ContentScale.Crop)
+                    }
+                    Text(status.fullName, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
-        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }
     if (composing) AlertDialog(
-        onDismissRequest = { if (!state.saving) { composing = false; selected = null } },
-        title = { Text("Share a photo status") },
-        text = { Column { Text("Visible for 24 hours. Maximum 4 MB."); ImagePickerButton(selected, { selected = it }, !state.saving) } },
-        confirmButton = { Button(enabled = selected != null && !state.saving, onClick = {
-            selected?.let { viewModel.publish(it) }
-            composing = false
-            selected = null
-        }) { Text("Share") } },
-        dismissButton = { TextButton(onClick = { composing = false; selected = null }) { Text("Cancel") } },
+        onDismissRequest = { if (!state.saving) composing = false },
+        title = { Text("Share a story") },
+        text = { Column { InstantComposer(viewModel, onPublished = { composing = false }) } },
+        confirmButton = {},
+        dismissButton = { TextButton(enabled = !state.saving, onClick = { composing = false }) { Text("Cancel") } },
     )
-    viewing?.let { status -> AlertDialog(
-        onDismissRequest = { viewing = null },
-        title = { Text(status.fullName) },
-        text = { RemoteImage(status.imageKey, Modifier.fillMaxWidth().height(360.dp), "Photo status") },
-        confirmButton = { TextButton(onClick = { viewing = null }) { Text("Close") } },
-    ) }
+    viewing?.let { status ->
+        Dialog(onDismissRequest = { viewing = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Column(
+                Modifier.fillMaxSize().background(Color(0xFF101116)).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.fillMaxWidth().height(4.dp).background(Brush.horizontalGradient(EkusBrandColors.loginGradient), CircleShape))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(status.fullName, color = Color.White, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { viewing = null }) { Text("Close", color = Color.White) }
+                }
+                Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+                    RemoteImage(status.imageKey, Modifier.fillMaxWidth(), "Story by ${status.fullName}")
+                }
+                Text("Story · 24 hours", color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
 }

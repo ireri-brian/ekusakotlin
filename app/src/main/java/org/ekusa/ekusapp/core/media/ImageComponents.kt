@@ -45,13 +45,13 @@ fun ImagePickerButton(selected: Uri?, onSelected: (Uri?) -> Unit, enabled: Boole
 }
 
 @Composable
-fun RemoteImage(key: String, modifier: Modifier = Modifier, description: String = "Shared photo") {
+fun RemoteImage(key: String, modifier: Modifier = Modifier, description: String = "Shared photo", contentScale: ContentScale = ContentScale.Fit) {
     val context = LocalContext.current.applicationContext
     val bitmap by produceState<Bitmap?>(null, key, context) {
         value = null
         value = runCatching { imageStore(context).bitmap(key) }.getOrNull()
     }
-    bitmap?.let { Image(it.asImageBitmap(), description, modifier, contentScale = ContentScale.Fit) }
+    bitmap?.let { Image(it.asImageBitmap(), description, modifier, contentScale = contentScale) }
 }
 
 @Composable

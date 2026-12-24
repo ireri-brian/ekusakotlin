@@ -1,5 +1,28 @@
 package org.ekusa.ekusapp.feature.posts
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.CardDefaults
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Brush
+import org.ekusa.ekusapp.core.design.EkusBrandColors
+import org.ekusa.ekusapp.feature.status.PhotoStatusStrip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,45 +62,53 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
     var reportTarget by remember { mutableStateOf<FeedPost?>(null) }
     var appealTarget by remember { mutableStateOf<FeedPost?>(null) }
     var showAppeals by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 20.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column {
-                Text("Connect", style = MaterialTheme.typography.headlineSmall)
-                Text("Recent posts from your community", style = MaterialTheme.typography.bodyMedium)
-            }
-            Row {
-                TextButton(onClick = { showAppeals = true; viewModel.loadMyAppeals() }) { Text("My appeals") }
-                TextButton(onClick = viewModel::refresh) { Text("Refresh") }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 12.dp, bottom = 24.dp),
+    ) {
+        item { PhotoStatusStrip() }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Community feed", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Updates from your community", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = { showAppeals = true; viewModel.loadMyAppeals() }) { Text("Appeals") }
+                IconButton(onClick = viewModel::refresh) { Icon(Icons.Outlined.Refresh, contentDescription = "Refresh feed") }
             }
         }
-        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp)) }
-        state.info?.let { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp)) }
+        state.error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
+        state.info?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.primary) } }
         if (state.loading && state.posts.isEmpty()) {
-            CircularProgressIndicator(modifier = Modifier.padding(24.dp))
+            item { CircularProgressIndicator(modifier = Modifier.padding(16.dp)) }
         } else if (state.posts.isEmpty()) {
-            Text("Follow members to see their posts here. Your own posts will appear too.", modifier = Modifier.padding(top = 24.dp))
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 12.dp)) {
-                items(state.posts, key = FeedPost::id) { post ->
-                    FeedPostCard(
-                        post,
-                        imageKey = state.imageLinks[post.id],
-                        onLike = { viewModel.toggleLike(post) },
-                        onBookmark = { viewModel.toggleBookmark(post) },
-                        onRepost = { viewModel.repost(post) },
-                        onComment = { commentTarget = post; commentText = ""; viewModel.loadComments(post) },
-                        ownPost = viewModel.isOwnPost(post),
-                        onReport = { reportTarget = post },
-                        onAppeal = { appealTarget = post },
-                    )
-                }
             item {
-                if (state.hasMore) {
-                    TextButton(onClick = viewModel::loadMore, modifier = Modifier.fillMaxWidth()) {
-                        if (state.loadingMore) CircularProgressIndicator() else Text("Load more")
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Your feed starts here", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text("Follow members or share a post to bring the community into your feed.", color = MaterialTheme.colorScheme.onSecondaryContainer)
                     }
                 }
             }
+        } else {
+            items(state.posts, key = FeedPost::id) { post ->
+                FeedPostCard(
+                    post,
+                    imageKey = state.imageLinks[post.id],
+                    onLike = { viewModel.toggleLike(post) },
+                    onBookmark = { viewModel.toggleBookmark(post) },
+                    onRepost = { viewModel.repost(post) },
+                    onComment = { commentTarget = post; commentText = ""; viewModel.loadComments(post) },
+                    ownPost = viewModel.isOwnPost(post),
+                    onReport = { reportTarget = post },
+                    onAppeal = { appealTarget = post },
+                )
+            }
+            if (state.hasMore) item {
+                TextButton(onClick = viewModel::loadMore, modifier = Modifier.fillMaxWidth()) {
+                    if (state.loadingMore) CircularProgressIndicator() else Text("Load more")
+                }
             }
         }
     }
@@ -178,16 +209,38 @@ private fun FeedPostCard(
     onReport: () -> Unit,
     onAppeal: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    ) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 3.dp, max = 3.dp).background(Brush.horizontalGradient(EkusBrandColors.loginGradient)))
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MemberAvatar(post.authorId, post.fullName)
-                Text(post.fullName, fontWeight = FontWeight.SemiBold)
-                if (post.isVerified) Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(post.fullName, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        if (post.isVerified) Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    }
+                    Text("@${post.username} · ${post.createdAt.take(10)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (post.moderationState == "visible") Box {
+                    IconButton(onClick = { menuOpen = true }) { Icon(Icons.Outlined.MoreHoriz, contentDescription = "Post options") }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(text = { Text("Repost") }, onClick = { menuOpen = false; onRepost() })
+                        if (!ownPost) DropdownMenuItem(text = { Text("Report") }, onClick = { menuOpen = false; onReport() })
+                    }
+                }
             }
-            Text("@${post.username} · ${post.createdAt.take(10)}", style = MaterialTheme.typography.bodySmall)
-            Text(post.body, style = MaterialTheme.typography.bodyLarge)
-            imageKey?.let { RemoteImage(it, Modifier.fillMaxWidth().heightIn(max = 360.dp)) }
+            if (post.body.isNotBlank()) Text(post.body, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            imageKey?.let {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                    RemoteImage(it, Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 400.dp), contentScale = ContentScale.Fit)
+                }
+            }
             if (post.moderationState != "visible") {
                 Text(
                     if (post.moderationState == "hidden") "This post is hidden while moderators review it." else "This post was removed by a moderator.",
@@ -196,12 +249,19 @@ private fun FeedPostCard(
                 )
                 if (ownPost) TextButton(onClick = onAppeal) { Text("Appeal this decision") }
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    TextButton(onClick = onLike) { Text("${if (post.viewerLiked) "Liked" else "Like"} · ${post.likeCount}") }
-                    TextButton(onClick = onComment) { Text("Comment · ${post.commentCount}") }
-                    TextButton(onClick = onRepost) { Text("Repost") }
-                    TextButton(onClick = onBookmark) { Text(if (post.viewerBookmarked) "Saved" else "Save") }
-                    if (!ownPost) TextButton(onClick = onReport) { Text("Report") }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onLike) {
+                        Icon(if (post.viewerLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = if (post.viewerLiked) "Unlike" else "Like", tint = if (post.viewerLiked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(" ${post.likeCount}")
+                    }
+                    TextButton(onClick = onComment) {
+                        Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comments")
+                        Text(" ${post.commentCount}")
+                    }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = onBookmark) {
+                        Icon(if (post.viewerBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, contentDescription = if (post.viewerBookmarked) "Remove bookmark" else "Save post", tint = if (post.viewerBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
