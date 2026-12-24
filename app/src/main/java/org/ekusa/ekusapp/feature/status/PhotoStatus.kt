@@ -37,12 +37,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -82,6 +86,7 @@ data class PhotoStatusState(val items: List<PhotoStatus> = emptyList(), val savi
 class PhotoStatusViewModel @Inject constructor(private val supabase: SupabaseClient, private val images: ImageStore) : ViewModel() {
     private val mutableState = MutableStateFlow(PhotoStatusState())
     val state = mutableState.asStateFlow()
+    fun currentUserId(): String? = supabase.auth.currentSessionOrNull()?.user?.id
     init { refresh() }
 
     fun refresh() = viewModelScope.launch {
@@ -94,6 +99,16 @@ class PhotoStatusViewModel @Inject constructor(private val supabase: SupabaseCli
     }
 
     fun consumePublished() { mutableState.value = mutableState.value.copy(published = false) }
+
+    fun deleteStory(id: String) = viewModelScope.launch {
+        val me = currentUserId() ?: return@launch
+        try {
+            supabase.from("image_statuses").delete { filter { eq("id", id); eq("author_id", me) } }
+            mutableState.value = mutableState.value.copy(items = mutableState.value.items.filterNot { it.id == id }, error = null)
+        } catch (error: Exception) {
+            mutableState.value = mutableState.value.copy(error = error.userMessage("Could not delete story."))
+        }
+    }
 
     fun publish(uri: Uri) = viewModelScope.launch {
         val author = supabase.auth.currentSessionOrNull()?.user?.id
@@ -119,6 +134,9 @@ fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var composing by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<PhotoStatus?>(null) }
+    var deleting by remember { mutableStateOf<PhotoStatus?>(null) }
+    val me = viewModel.currentUserId()
+    val groups = state.items.groupBy { it.authorId }.toList().sortedByDescending { it.first == me }.toMap()
     androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.refresh() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -126,7 +144,7 @@ fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
             Text("24 hours", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            item {
+            if (me == null || !groups.containsKey(me)) item {
                 Column(Modifier.width(74.dp).clickable { composing = true }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(Modifier.size(68.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
                         Text("+", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -134,15 +152,23 @@ fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
                     Text("Your story", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             }
-            items(state.items, key = { it.id }) { status ->
+            items(groups.values.toList(), key = { it.first().authorId }) { group ->
+                val status = group.first()
                 Column(Modifier.width(74.dp).clickable { viewing = status }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Box(
+                    Box {
+                      Box(
                         Modifier.size(68.dp).border(3.dp, Brush.sweepGradient(EkusBrandColors.loginGradient), CircleShape).padding(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center,
                     ) {
-                        RemoteImage(status.imageKey, Modifier.size(58.dp).clip(CircleShape), "Story by ${status.fullName}", ContentScale.Crop)
+                        RemoteImage(status.imageKey, Modifier.size(58.dp).clip(CircleShape), "Story by ${status.fullName}", ContentScale.Crop, showStatus = true)
+                      }
+                      if (status.authorId == me) Box(
+                          Modifier.align(Alignment.BottomEnd).size(24.dp).clip(CircleShape)
+                              .background(MaterialTheme.colorScheme.primary).clickable { composing = true },
+                          contentAlignment = Alignment.Center,
+                      ) { Text("+", color = MaterialTheme.colorScheme.onPrimary) }
                     }
-                    Text(status.fullName, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (status.authorId == me) "Your story" else status.fullName, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -156,8 +182,8 @@ fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
         dismissButton = { TextButton(enabled = !state.saving, onClick = { composing = false }) { Text("Cancel") } },
     )
     viewing?.let { first ->
-        var index by remember(first.id) { mutableStateOf(state.items.indexOfFirst { it.id == first.id }.coerceAtLeast(0)) }
-        val stories = state.items
+        val stories = groups.values.flatten()
+        var index by remember(first.id) { mutableStateOf(stories.indexOfFirst { it.id == first.id }.coerceAtLeast(0)) }
         val status = stories.getOrNull(index) ?: first
         val progress = remember { Animatable(0f) }
         LaunchedEffect(index) {
@@ -181,9 +207,18 @@ fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(status.fullName, color = Color.White, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.weight(1f))
+                    if (status.authorId == me) TextButton(onClick = { deleting = status }) { Text("Delete", color = Color.White) }
                     TextButton(onClick = { viewing = null }) { Text("Close", color = Color.White) }
                 }
                 Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)).pointerInput(index, stories.size) {
+                    detectTapGestures { position ->
+                        if (position.x < size.width / 2f) {
+                            if (index > 0) index--
+                        } else {
+                            if (index < stories.lastIndex) index++ else viewing = null
+                        }
+                    }
+                }.pointerInput(index, stories.size) {
                     var distance = 0f
                     detectHorizontalDragGestures(
                         onDragStart = { distance = 0f },
@@ -195,8 +230,12 @@ fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
                         },
                     )
                 }, contentAlignment = Alignment.Center) {
-                    Crossfade(targetState = status, label = "Story transition") { story ->
-                        RemoteImage(story.imageKey, Modifier.fillMaxWidth(), "Story by ${story.fullName}")
+                    AnimatedContent(targetState = status, label = "Story transition", transitionSpec = {
+                        val forward = stories.indexOfFirst { it.id == targetState.id } >= stories.indexOfFirst { it.id == initialState.id }
+                        slideInHorizontally { if (forward) it else -it } togetherWith
+                            slideOutHorizontally { if (forward) -it else it }
+                    }) { story ->
+                        RemoteImage(story.imageKey, Modifier.fillMaxSize(), "Story by ${story.fullName}", showStatus = true)
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -206,5 +245,10 @@ fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
                 }
             }
         }
+    }
+    deleting?.let { story ->
+        AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete your story?") },
+            confirmButton = { TextButton(onClick = { viewModel.deleteStory(story.id); deleting = null; viewing = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } })
     }
 }

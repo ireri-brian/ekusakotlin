@@ -22,8 +22,10 @@ import javax.inject.Inject
 import android.net.Uri
 import org.ekusa.ekusapp.core.media.ImageStore
 import org.ekusa.ekusapp.core.data.CommunityCache
+import org.ekusa.ekusapp.feature.membership.MemberProfile
 
 data class SocialFeedState(
+    val composerProfile: MemberProfile? = null,
     val loading: Boolean = true,
     val loadingMore: Boolean = false,
     val hasMore: Boolean = true,
@@ -52,6 +54,17 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
     private val mutableState = MutableStateFlow(SocialFeedState())
     val state: StateFlow<SocialFeedState> = mutableState.asStateFlow()
     private var userId: String? = null
+
+    fun deleteOwnPost(post: FeedPost) = viewModelScope.launch {
+        if (!isOwnPost(post)) return@launch
+        try {
+            supabase.from("posts").delete { filter { eq("id", post.id); eq("author_id", userId!!) } }
+            cache.clear()
+            mutableState.value = mutableState.value.copy(posts = mutableState.value.posts.filterNot { it.id == post.id }, info = "Post deleted.", error = null)
+        } catch (error: Exception) {
+            mutableState.value = mutableState.value.copy(error = error.userMessage("Could not delete post."))
+        }
+    }
 
     init { refresh() }
 
@@ -102,6 +115,16 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
                 mutableState.value = mutableState.value.copy(loadingMore = false, error = error.userMessage("Could not load more posts."))
             }
         }
+    }
+
+    fun clearFeedback() { mutableState.value = mutableState.value.copy(info = null, error = null) }
+
+    fun loadComposerProfile() = viewModelScope.launch {
+        val id = supabase.auth.currentSessionOrNull()?.user?.id ?: return@launch
+        if (mutableState.value.composerProfile?.id == id) return@launch
+        runCatching {
+            supabase.from("profiles").select { filter { eq("id", id) } }.decodeSingle<MemberProfile>()
+        }.getOrNull()?.let { mutableState.value = mutableState.value.copy(composerProfile = it) }
     }
 
     fun createPost(body: String, visibility: String, commentPolicy: String, photo: Uri? = null) {

@@ -428,10 +428,15 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
                 val messages = supabase.postgrest.rpc("get_conversation_messages", buildJsonObject {
                     put("target_conversation", conversationId); put("page_size", 80)
                 }).decodeList<ConversationMessage>()
-                val links = images.links("message", messages.map { it.id })
                 val privacy = supabase.postgrest.rpc("get_chat_message_privacy", buildJsonObject {
                     put("target_conversation", conversationId)
                 }).decodeList<MessagePrivacy>().associateBy { it.id }
+                // Never request ordinary image links for view-once messages.
+                val links = runCatching {
+                    images.links("message", messages.filter {
+                        it.kind == "photo" && privacy[it.id]?.viewOnce == false && it.deletedAt == null
+                    }.map { it.id })
+                }.getOrDefault(emptyMap())
                 if (mutableState.value.activeConversationId != conversationId) return@launch
                 mutableState.value = mutableState.value.copy(loadingMessages = false, messages = messages, imageLinks = links, privacy = privacy)
                 messages.lastOrNull()?.let { last ->

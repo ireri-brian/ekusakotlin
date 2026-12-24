@@ -106,7 +106,7 @@ class ImageStore @Inject constructor(
     private suspend fun fetchBitmap(query: String): Bitmap? = withContext(Dispatchers.IO) {
         val request = connection(query)
         try {
-            if (request.responseCode !in 200..299) return@withContext null
+            check(request.responseCode in 200..299) { "Image could not be loaded (HTTP ${request.responseCode})." }
             val bytes = request.inputStream.use { it.readBytes() }
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)

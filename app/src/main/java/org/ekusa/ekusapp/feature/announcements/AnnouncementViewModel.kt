@@ -22,7 +22,6 @@ import java.time.Instant
 import javax.inject.Inject
 import android.net.Uri
 import org.ekusa.ekusapp.core.media.ImageStore
-import io.github.jan.supabase.auth.auth
 import org.ekusa.ekusapp.core.data.CommunityCache
 
 data class AnnouncementState(
@@ -108,6 +107,22 @@ class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseCl
             } catch (_: Exception) {
                 // A duplicate view row is expected when a member opens the same announcement again.
             }
+        }
+    }
+
+    fun remove(item: Announcement) = viewModelScope.launch {
+        try {
+            supabase.postgrest.rpc("remove_announcement", buildJsonObject {
+                put("target_id", item.id); put("removal_note", "Removed by an administrator")
+            })
+            cache.clear()
+            mutableState.value = mutableState.value.copy(
+                announcements = mutableState.value.announcements.filterNot { it.id == item.id },
+                info = "Announcement removed.", error = null,
+            )
+            refresh()
+        } catch (error: Exception) {
+            mutableState.value = mutableState.value.copy(error = error.userMessage("Could not remove announcement."))
         }
     }
 

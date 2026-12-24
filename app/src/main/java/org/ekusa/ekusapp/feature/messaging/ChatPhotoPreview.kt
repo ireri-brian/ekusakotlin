@@ -1,0 +1,95 @@
+package org.ekusa.ekusapp.feature.messaging
+
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil3.compose.AsyncImage
+import org.ekusa.ekusapp.core.media.imageStore
+
+@Composable
+internal fun ChatPhotoImage(
+    modifier: Modifier = Modifier,
+    local: Uri? = null,
+    key: String? = null,
+) {
+    val context = LocalContext.current.applicationContext
+    var retry by remember(local, key) { mutableIntStateOf(0) }
+    var failed by remember(local, key, retry) { mutableStateOf(false) }
+    var bitmap by remember(key, retry) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(key, retry) {
+        if (key != null) {
+            val result = runCatching { imageStore(context).bitmap(key) }.getOrNull()
+            bitmap = result
+            failed = result == null
+        }
+    }
+    Box(modifier.background(Color(0xFF191A21)), contentAlignment = Alignment.Center) {
+        when {
+            failed -> TextButton(onClick = { retry++ }) { Text("Photo could not load · Retry", color = Color.White) }
+            local != null -> AsyncImage(model = local, contentDescription = "Selected photo",
+                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+                onError = { failed = true })
+            bitmap != null -> bitmap?.let {
+                Image(it.asImageBitmap(), "Chat photo", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            }
+            key != null -> CircularProgressIndicator(color = Color.White)
+            else -> Text("Photo unavailable", color = Color.White)
+        }
+    }
+}
+
+@Composable
+internal fun ChatPhotoPreview(
+    local: Uri? = null,
+    key: String? = null,
+    caption: String = "",
+    onCaption: ((String) -> Unit)? = null,
+    once: Boolean = false,
+    onOnce: ((Boolean) -> Unit)? = null,
+    sending: Boolean = false,
+    error: String? = null,
+    onSend: (() -> Unit)? = null,
+    onClose: () -> Unit,
+) {
+    Dialog(onDismissRequest = { if (!sending) onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Color(0xFF101116)).padding(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(enabled = !sending, onClick = onClose) { Text("Close", color = Color.White) }
+                Spacer(Modifier.weight(1f))
+                Text(if (onSend != null) "Photo preview" else "Chat photo", color = Color.White)
+            }
+            ChatPhotoImage(Modifier.fillMaxWidth().weight(1f), local, key)
+            if (onCaption != null) {
+                OutlinedTextField(value = caption, onValueChange = onCaption, enabled = !sending,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    placeholder = { Text("Add a caption") }, maxLines = 4,
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
+            }
+            if (error != null) Text(error, color = Color(0xFFFFB4AB))
+            if (onSend != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (onOnce != null) {
+                    Checkbox(checked = once, onCheckedChange = onOnce, enabled = !sending)
+                    Text("View once", color = Color.White)
+                }
+                Spacer(Modifier.weight(1f))
+                Button(enabled = !sending, onClick = onSend) {
+                    if (sending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else Text("Send")
+                }
+            }
+        }
+    }
+}

@@ -14,6 +14,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.*
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -45,13 +48,21 @@ fun ImagePickerButton(selected: Uri?, onSelected: (Uri?) -> Unit, enabled: Boole
 }
 
 @Composable
-fun RemoteImage(key: String, modifier: Modifier = Modifier, description: String = "Shared photo", contentScale: ContentScale = ContentScale.Fit, publicCache: Boolean = false) {
+fun RemoteImage(key: String, modifier: Modifier = Modifier, description: String = "Shared photo", contentScale: ContentScale = ContentScale.Fit, publicCache: Boolean = false, showStatus: Boolean = false) {
     val context = LocalContext.current.applicationContext
-    val bitmap by produceState<Bitmap?>(null, key, context, publicCache) {
-        value = null
-        value = runCatching { if (publicCache) imageStore(context).publicBitmap(key) else imageStore(context).bitmap(key) }.getOrNull()
+    var attempt by remember(key) { mutableIntStateOf(0) }
+    var failed by remember(key, attempt) { mutableStateOf(false) }
+    var bitmap by remember(key, publicCache, attempt) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(key, context, publicCache, attempt) {
+        val result = runCatching { if (publicCache) imageStore(context).publicBitmap(key) else imageStore(context).bitmap(key) }.getOrNull()
+        bitmap = result
+        failed = result == null
     }
     bitmap?.let { Image(it.asImageBitmap(), description, modifier, contentScale = contentScale) }
+    if (bitmap == null && showStatus) Box(modifier.heightIn(min = 80.dp), contentAlignment = Alignment.Center) {
+        if (failed) TextButton(onClick = { attempt++ }) { Text("Photo unavailable · Retry") }
+        else CircularProgressIndicator(modifier = Modifier.size(24.dp))
+    }
 }
 
 @Composable

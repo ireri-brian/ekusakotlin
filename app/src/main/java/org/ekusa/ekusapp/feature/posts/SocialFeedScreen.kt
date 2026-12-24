@@ -64,6 +64,7 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
     var reportTarget by remember { mutableStateOf<FeedPost?>(null) }
     var appealTarget by remember { mutableStateOf<FeedPost?>(null) }
     var showAppeals by remember { mutableStateOf(false) }
+    var deleteTarget by remember { mutableStateOf<FeedPost?>(null) }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -106,6 +107,7 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
                     ownPost = viewModel.isOwnPost(post),
                     onReport = { reportTarget = post },
                     onAppeal = { appealTarget = post },
+                    onDelete = { deleteTarget = post },
                 )
             }
             if (state.hasMore) item {
@@ -114,6 +116,11 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
                 }
             }
         }
+    }
+    deleteTarget?.let { post ->
+        AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete your post?") },
+            confirmButton = { TextButton(onClick = { viewModel.deleteOwnPost(post); deleteTarget = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
     }
 
     commentTarget?.let { post ->
@@ -169,7 +176,7 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
             title = { Text("Appeal post decision") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Explain why this post should be restored. The reason must be 10–1,000 characters.")
+                    Text("Explain why this post should be restored. The reason must be 10â€“1,000 characters.")
                     OutlinedTextField(reason, { reason = it.take(1000) }, label = { Text("Appeal reason") }, minLines = 3, maxLines = 6)
                 }
             },
@@ -188,7 +195,7 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
                     else if (state.myAppeals.isEmpty()) Text("You have no appeals.")
                     else state.myAppeals.forEach { appeal ->
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(if (appeal.postId != null) "Post appeal · ${appeal.state}" else "Suspension appeal · ${appeal.state}", fontWeight = FontWeight.SemiBold)
+                            Text(if (appeal.postId != null) "Post appeal Â· ${appeal.state}" else "Suspension appeal Â· ${appeal.state}", fontWeight = FontWeight.SemiBold)
                             Text(appeal.reason, style = MaterialTheme.typography.bodySmall)
                             appeal.resolutionNote?.takeIf(String::isNotBlank)?.let { Text("Moderator: $it", style = MaterialTheme.typography.bodySmall) }
                         }
@@ -211,65 +218,62 @@ private fun FeedPostCard(
     ownPost: Boolean,
     onReport: () -> Unit,
     onAppeal: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-    ) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 3.dp, max = 3.dp).background(Brush.horizontalGradient(EkusBrandColors.loginGradient)))
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MemberAvatar(post.authorId, post.fullName)
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(post.fullName, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        if (post.isVerified) Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                    }
-                    Text("@${post.username} · ${post.createdAt.take(10)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MemberAvatar(post.authorId, post.fullName)
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(post.fullName, fontWeight = FontWeight.Bold, maxLines = 1)
+                    if (post.isVerified) Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
-                if (post.moderationState == "visible") Box {
-                    IconButton(onClick = { menuOpen = true }) { Icon(Icons.Outlined.MoreHoriz, contentDescription = "Post options") }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(text = { Text("Repost") }, onClick = { menuOpen = false; onRepost() })
-                        if (!ownPost) DropdownMenuItem(text = { Text("Report") }, onClick = { menuOpen = false; onReport() })
-                    }
-                }
+                Text("@"+post.username+" · "+post.createdAt.take(10), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (post.body.isNotBlank()) Text(post.body, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-            imageKey?.let {
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                    RemoteImage(it, Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 400.dp), contentScale = ContentScale.Fit,
-                        publicCache = post.visibility == "public" && post.moderationState == "visible")
-                }
-            }
-            if (post.moderationState != "visible") {
-                Text(
-                    if (post.moderationState == "hidden") "This post is hidden while moderators review it." else "This post was removed by a moderator.",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                if (ownPost) TextButton(onClick = onAppeal) { Text("Appeal this decision") }
-            } else {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onLike) {
-                        val scale by animateFloatAsState(if (post.viewerLiked) 1.15f else 1f, label = "Like")
-                        Icon(if (post.viewerLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = if (post.viewerLiked) "Unlike" else "Like", tint = if (post.viewerLiked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
-                        Text(" ${post.likeCount}")
-                    }
-                    TextButton(onClick = onComment) {
-                        Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comments")
-                        Text(" ${post.commentCount}")
-                    }
-                    Spacer(Modifier.weight(1f))
-                    IconButton(onClick = onBookmark) {
-                        Icon(if (post.viewerBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, contentDescription = if (post.viewerBookmarked) "Remove bookmark" else "Save post", tint = if (post.viewerBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+            if (post.moderationState == "visible") Box {
+                IconButton(onClick = { menuOpen = true }) { Icon(Icons.Outlined.MoreHoriz, "Post options") }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(text = { Text("Repost") }, onClick = { menuOpen = false; onRepost() })
+                    if (!ownPost) DropdownMenuItem(text = { Text("Report") }, onClick = { menuOpen = false; onReport() })
+                    if (ownPost) DropdownMenuItem(text = { Text("Delete post") }, onClick = { menuOpen = false; onDelete() })
                 }
             }
         }
+        if (post.moderationState != "visible") {
+            Text(if (post.moderationState == "hidden") "This post is hidden while moderators review it."
+                else "This post was removed by a moderator.", color = MaterialTheme.colorScheme.error)
+            if (ownPost) TextButton(onClick = onAppeal) { Text("Appeal this decision") }
+        } else {
+            imageKey?.let {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center) {
+                    RemoteImage(it, Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 440.dp),
+                        contentScale = ContentScale.Fit, publicCache = post.visibility == "public", showStatus = true)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val scale by animateFloatAsState(if (post.viewerLiked) 1.15f else 1f, label = "Like")
+                IconButton(onClick = onLike) {
+                    Icon(if (post.viewerLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        if (post.viewerLiked) "Unlike" else "Like",
+                        tint = if (post.viewerLiked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
+                }
+                Text("${post.likeCount}", style = MaterialTheme.typography.labelMedium)
+                IconButton(onClick = onComment) { Icon(Icons.Outlined.ChatBubbleOutline, "Comments") }
+                Text("${post.commentCount}", style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onBookmark) {
+                    Icon(if (post.viewerBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                        if (post.viewerBookmarked) "Remove bookmark" else "Save post",
+                        tint = if (post.viewerBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                }
+            }
+            if (post.body.isNotBlank()) Text(post.body, style = MaterialTheme.typography.bodyLarge)
+        }
+        Box(Modifier.fillMaxWidth().heightIn(min = 1.dp, max = 1.dp).background(MaterialTheme.colorScheme.outlineVariant))
     }
 }

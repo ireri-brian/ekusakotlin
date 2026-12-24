@@ -11,6 +11,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextOverflow
+import org.ekusa.ekusapp.core.design.EkusBrandColors
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -60,29 +64,36 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, viewModel: Pr
                 Button(enabled = !state.saving, onClick = { savingEdits = true; viewModel.save(name, username, bio, profile.visibility) }, modifier = Modifier.fillMaxWidth()) { Text("Save profile") }
                 TextButton(onClick = { editing = false }) { Text("Done") }
             } else {
-                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.size(96.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                            Text(profile.fullName.firstOrNull()?.uppercase() ?: "E", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onPrimary)
-                            profile.avatarObjectKey?.let { RemoteImage(it, Modifier.size(96.dp).clip(CircleShape), "Your profile photo") }
-                        }
-                        Text(profile.fullName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text("@${profile.username}", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge)
-                        if (profile.bio.isNotBlank()) Text(profile.bio, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text("${profile.courseDepartment} · Year ${profile.studyYear}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Column(
+                    Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        Modifier.size(116.dp).clip(CircleShape)
+                            .background(Brush.sweepGradient(EkusBrandColors.loginGradient)).padding(4.dp)
+                            .clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(profile.fullName.firstOrNull()?.uppercase() ?: "E", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        profile.avatarObjectKey?.let { RemoteImage(it, Modifier.fillMaxSize().clip(CircleShape), "Your profile photo", ContentScale.Crop) }
                     }
+                    Text(profile.fullName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("@${profile.username}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                    if (profile.bio.isNotBlank()) Text(profile.bio, style = MaterialTheme.typography.bodyLarge)
+                    Text("${profile.courseDepartment} · Year ${profile.studyYear}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
                 state.stats?.let { stats ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         listOf(stats.posts to "Posts", stats.followers to "Followers", stats.following to "Following").forEach { (count, label) ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(count.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                                 Text(label, style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
                 }
+                OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
                 var selectedPost by remember { mutableStateOf<ProfilePost?>(null) }
                 Text("Highlights", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 if (state.highlights.isEmpty()) Text("Open a post below to add it to highlights.", style = MaterialTheme.typography.bodySmall)
@@ -91,20 +102,20 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, viewModel: Pr
                         Box(Modifier.size(76.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer)
                             .clickable { selectedPost = post }, contentAlignment = Alignment.Center) {
                             val image = state.postImages[post.id]
-                            if (image != null) RemoteImage(image, Modifier.fillMaxSize()) else Text(post.body.take(18), style = MaterialTheme.typography.labelSmall)
+                            if (image != null) RemoteImage(image, Modifier.fillMaxSize(), "Highlight photo", ContentScale.Crop) else Text(post.body.take(18), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
                 Text("Your posts", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${state.posts.size} recent posts", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 state.posts.chunked(3).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         row.forEach { post ->
-                            Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.secondaryContainer).clickable { selectedPost = post }.padding(6.dp)) {
+                            Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(4.dp))
+                                .background(MaterialTheme.colorScheme.secondaryContainer).clickable { selectedPost = post }, contentAlignment = Alignment.Center) {
                                 val image = state.postImages[post.id]
-                                if (image != null) RemoteImage(image, Modifier.fillMaxSize(), "Post photo")
-                                else Text(post.body, maxLines = 4, style = MaterialTheme.typography.bodySmall)
+                                if (image != null) RemoteImage(image, Modifier.fillMaxSize(), "Post photo", ContentScale.Crop, showStatus = true)
+                                else Text(post.body, Modifier.padding(8.dp), maxLines = 5, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }

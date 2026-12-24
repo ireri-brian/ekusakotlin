@@ -29,6 +29,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.net.Uri
 import androidx.compose.foundation.layout.heightIn
 import org.ekusa.ekusapp.core.media.ImagePickerButton
+import org.ekusa.ekusapp.core.media.FullScreenPhotoEditor
+import coil3.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Alignment
 import org.ekusa.ekusapp.core.media.RemoteImage
 import org.ekusa.ekusapp.core.design.CommunitySkeleton
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,6 +62,8 @@ fun AnnouncementsScreen(
     var readerTarget by remember { mutableStateOf<Announcement?>(null) }
     var commentBody by remember { mutableStateOf("") }
     var photo by remember { mutableStateOf<Uri?>(null) }
+    var editingCover by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<Announcement?>(null) }
     val visibleAnnouncements = if (managementMode) state.announcements else state.announcements.filter { it.publishedAt != null }
 
     LaunchedEffect(state.info) {
@@ -87,7 +94,17 @@ fun AnnouncementsScreen(
                     Text("Publish announcement", style = MaterialTheme.typography.titleMedium)
                     OutlinedTextField(title, { title = it.take(150) }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(body, { body = it.take(12000) }, label = { Text("Announcement") }, minLines = 3, maxLines = 7, modifier = Modifier.fillMaxWidth())
-                    ImagePickerButton(photo, { photo = it }, enabled = !state.saving)
+                    Text("Announcement cover", style = MaterialTheme.typography.titleSmall)
+                    photo?.let {
+                        AsyncImage(model = it, contentDescription = "Cover preview",
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 220.dp), contentScale = ContentScale.Fit)
+                    }
+                    Row {
+                        TextButton(enabled = !state.saving, onClick = { editingCover = true }) {
+                            Text(if (photo == null) "Upload cover image" else "Change cover")
+                        }
+                        if (photo != null) TextButton(onClick = { photo = null }) { Text("Remove cover") }
+                    }
                     Text("Category", style = MaterialTheme.typography.labelLarge)
                     categories.chunked(3).forEach { row ->
                         Row {
@@ -115,10 +132,16 @@ fun AnnouncementsScreen(
         visibleAnnouncements.forEach { announcement ->
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.foundation.layout.Box(
-                        Modifier.fillMaxWidth().heightIn(min = 4.dp, max = 4.dp)
-                            .clip(RoundedCornerShape(4.dp)).background(Brush.horizontalGradient(EkusBrandColors.loginGradient))
-                    )
+                    val cover = state.imageLinks[announcement.id]
+                    if (cover != null) {
+                        RemoteImage(cover, Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 240.dp)
+                            .clip(RoundedCornerShape(16.dp)), "Announcement cover", ContentScale.Fit,
+                            publicCache = announcement.publishedAt != null, showStatus = true)
+                    } else Box(
+                        Modifier.fillMaxWidth().heightIn(min = 100.dp)
+                            .clip(RoundedCornerShape(16.dp)).background(Brush.horizontalGradient(EkusBrandColors.loginGradient)),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(categoryLabel(announcement.category), color = androidx.compose.ui.graphics.Color.White) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(categoryLabel(announcement.category), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                         if (announcement.pinnedAt != null) Text("Pinned", style = MaterialTheme.typography.labelMedium)
@@ -127,7 +150,6 @@ fun AnnouncementsScreen(
                     Text(announcement.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     if (announcement.publishedAt != null) Text(announcement.publishedAt.take(10), style = MaterialTheme.typography.bodySmall)
                     Text(announcement.body.take(260) + if (announcement.body.length > 260) "…" else "", style = MaterialTheme.typography.bodyMedium)
-                    state.imageLinks[announcement.id]?.let { RemoteImage(it, Modifier.fillMaxWidth().heightIn(max = 320.dp), publicCache = announcement.publishedAt != null) }
                     announcement.eventStartsAt?.let { Text("Event: ${it.take(16)}${announcement.eventLocation?.let { location -> " · $location" }.orEmpty()}", style = MaterialTheme.typography.bodySmall) }
                     Row {
                         TextButton(onClick = { viewModel.markRead(announcement); viewModel.loadComments(announcement); commentTarget = announcement; commentBody = "" }) {
@@ -135,10 +157,19 @@ fun AnnouncementsScreen(
                         }
                         if (managementMode && state.permissions.canPin && announcement.publishedAt != null) TextButton(onClick = { viewModel.togglePinned(announcement) }) { Text(if (announcement.pinnedAt == null) "Pin" else "Unpin") }
                         if (managementMode && state.permissions.canReadership && announcement.publishedAt != null) TextButton(onClick = { readerTarget = announcement; viewModel.loadReaders(announcement) }) { Text("Readership") }
+                        if (managementMode && state.permissions.canPublish) TextButton(onClick = { deleting = announcement }) { Text("Delete") }
                     }
                 }
             }
         }
+    }
+
+    if (editingCover) FullScreenPhotoEditor(photo, onDone = { photo = it; editingCover = false }, onClose = { editingCover = false })
+    deleting?.let { item ->
+        androidx.compose.material3.AlertDialog(onDismissRequest = { deleting = null },
+            title = { Text("Delete announcement?") }, text = { Text(item.title) },
+            confirmButton = { TextButton(onClick = { viewModel.remove(item); deleting = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } })
     }
 
     commentTarget?.let { item ->

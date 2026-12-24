@@ -55,6 +55,7 @@ import org.ekusa.ekusapp.feature.membership.MemberDirectoryScreen
 import org.ekusa.ekusapp.feature.profile.ProfileEditorScreen
 import org.ekusa.ekusapp.feature.posts.CreatePostScreen
 import org.ekusa.ekusapp.feature.posts.SocialFeedScreen
+import org.ekusa.ekusapp.feature.posts.HomeCommunityPreview
 import org.ekusa.ekusapp.feature.announcements.AnnouncementsScreen
 import org.ekusa.ekusapp.feature.announcements.CampusEventsScreen
 import org.ekusa.ekusapp.core.design.CommunityHero
@@ -269,6 +270,7 @@ private fun MainNavigation(
                                         .map { it.title },
                                     interests = interests.orEmpty(),
                                 )
+                                HomeCommunityPreview(onConnect = { navController.navigate("connect") })
                                 AnnouncementsScreen(
                                     onOpenNotifications = { navController.navigate("notifications") },
                                     viewModel = announcementViewModel,

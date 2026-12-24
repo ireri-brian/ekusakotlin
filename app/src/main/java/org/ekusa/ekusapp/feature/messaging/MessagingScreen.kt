@@ -266,6 +266,7 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
     val name = if (item?.kind == "group") item.title ?: "Group" else item?.otherName.orEmpty().ifBlank { "Conversation" }
     var text by rememberSaveable(conversationId) { mutableStateOf("") }
     var photo by rememberSaveable(conversationId) { mutableStateOf<String?>(null) }
+    var photoPreview by rememberSaveable(conversationId) { mutableStateOf(false) }
     var pendingCamera by rememberSaveable { mutableStateOf<String?>(null) }
     var reply by remember { mutableStateOf<ConversationMessage?>(null) }
     var lifetime by rememberSaveable(conversationId) { mutableStateOf<Int?>(null) }
@@ -304,15 +305,16 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
         } else discardCamera(output)
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) { discardCamera(photo); photo = uri.toString(); once = false; mediaError = null }
+        if (uri != null) { discardCamera(photo); photo = uri.toString(); once = false; mediaError = null; photoPreview = true }
     }
     LaunchedEffect(state.draftVersion) {
         if (lastVersion != state.draftVersion) {
-            discardCamera(photo); text = ""; photo = null; reply = null; once = false
+            discardCamera(photo); text = ""; photo = null; reply = null; once = false; photoPreview = false
             lastVersion = state.draftVersion
             viewModel.updateTyping(false)
         }
     }
+    LaunchedEffect(photo) { if (photo != null) photoPreview = true }
     LaunchedEffect(state.messages.lastOrNull()?.id) {
         if (state.messages.isNotEmpty()) list.animateScrollToItem(state.messages.lastIndex)
     }
@@ -378,7 +380,8 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
                     ChatBubble(message, quoted, state.imageLinks[message.id], state.privacy[message.id],
                         message.senderId == me, item?.kind == "group", tone, state.receipts[message.id] ?: "sent",
                         onOpen = { viewModel.openOnce(message.id) }, onReply = { reply = message },
-                        onReact = { viewModel.react(message) }, onDelete = { viewModel.deleteMessage(message) })
+                        onReact = { viewModel.react(message) }, onDelete = { viewModel.deleteMessage(message) },
+                        onRetryPhoto = { viewModel.refreshMessages(conversationId) })
                 }
             }
         }
@@ -398,8 +401,9 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
         photo?.let { selected ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AsyncImage(model = Uri.parse(selected), contentDescription = "Selected photo", contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(62.dp).clip(RoundedCornerShape(14.dp)))
+                AsyncImage(model = Uri.parse(selected), contentDescription = "Open full photo preview", contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(62.dp).clip(RoundedCornerShape(14.dp)).clickable { photoPreview = true })
+                TextButton(onClick = { photoPreview = true }) { Text("Preview") }
                 Checkbox(checked = once, onCheckedChange = { once = it }, enabled = !state.sending)
                 Text("View once", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 TextButton(enabled = !state.sending, onClick = { discardCamera(photo); photo = null; once = false }) { Text("Remove") }
@@ -448,6 +452,12 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
             }
         }
     }
+    if (photoPreview && photo != null) ChatPhotoPreview(
+        local = photo?.let(Uri::parse), caption = text, onCaption = { text = it.take(6000) },
+        once = once, onOnce = { once = it }, sending = state.sending, error = state.error,
+        onSend = { photo?.let { viewModel.sendDraft(text, Uri.parse(it), reply?.id, lifetime, once) } },
+        onClose = { photoPreview = false },
+    )
     profile?.let { ProfileDialog(it, viewModel) { profile = null } }
     if (colorMenu) AlertDialog(onDismissRequest = { colorMenu = false }, title = { Text("Chat color") },
         text = { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -493,8 +503,10 @@ private fun ChatBubble(
     onReply: () -> Unit,
     onReact: () -> Unit,
     onDelete: () -> Unit,
+    onRetryPhoto: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    var showPhoto by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
     var drag by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
@@ -554,9 +566,10 @@ private fun ChatBubble(
                             Text(if (mine) "View once photo" else if (privacy.opened) "Photo opened" else "Open photo once")
                         }
                         message.kind == "photo" -> {
-                            if (imageKey != null) RemoteImage(imageKey, Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 300.dp)
-                                .clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit)
-                            else Text("Photo unavailable", style = MaterialTheme.typography.bodySmall)
+                            if (imageKey != null) ChatPhotoImage(
+                                Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(12.dp))
+                                    .clickable { showPhoto = true }, key = imageKey)
+                            else TextButton(onClick = onRetryPhoto) { Text("Photo unavailable · Retry") }
                             if (message.body.isNotBlank()) Text(message.body, style = MaterialTheme.typography.bodyLarge)
                         }
                         else -> Text(message.body, style = MaterialTheme.typography.bodyLarge)
@@ -581,6 +594,7 @@ private fun ChatBubble(
             }
         }
     }
+    if (showPhoto && imageKey != null) ChatPhotoPreview(key = imageKey, onClose = { showPhoto = false })
     if (details) AlertDialog(onDismissRequest = { details = false }, title = { Text("Message details") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("From " + message.senderName)
