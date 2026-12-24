@@ -85,29 +85,19 @@ fun ActivityBadge(label: String) {
 
 @Composable
 fun CommunitySkeleton() {
-    val transition = rememberInfiniteTransition(label = "Loading")
-    val alpha by transition.animateFloat(.35f, .85f,
-        infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "Pulse")
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.fillMaxWidth().height(20.dp).clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)))
-        Box(Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)))
+        SkeletonBlock(Modifier.fillMaxWidth(.75f).height(20.dp))
+        SkeletonBlock(Modifier.fillMaxWidth().height(90.dp))
     }
 }
 
 @Composable
 fun StorySkeleton() {
-    val transition = rememberInfiniteTransition(label = "Story loading")
-    val alpha by transition.animateFloat(.35f, .85f,
-        infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "Story pulse")
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         repeat(4) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(68.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha),
-                    androidx.compose.foundation.shape.CircleShape))
-                Box(Modifier.size(width = 48.dp, height = 10.dp).background(
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha), RoundedCornerShape(6.dp)))
+                SkeletonBlock(Modifier.size(68.dp), androidx.compose.foundation.shape.CircleShape)
+                SkeletonBlock(Modifier.size(width = 48.dp, height = 10.dp))
             }
         }
     }
@@ -115,24 +105,26 @@ fun StorySkeleton() {
 
 @Composable
 fun ChatSkeleton() {
-    val transition = rememberInfiniteTransition(label = "Chat loading")
-    val alpha by transition.animateFloat(.35f, .85f,
-        infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "Chat pulse")
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         repeat(5) { index ->
-            Box(Modifier.align(if (index % 2 == 0) Alignment.Start else Alignment.End)
-                .fillMaxWidth(if (index % 2 == 0) .65f else .48f).height(if (index == 2) 72.dp else 42.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha), RoundedCornerShape(18.dp)))
+            SkeletonBlock(Modifier.align(if (index % 2 == 0) Alignment.Start else Alignment.End)
+                .fillMaxWidth(if (index % 2 == 0) .65f else .48f).height(if (index == 2) 72.dp else 42.dp),
+                RoundedCornerShape(18.dp))
         }
     }
 }
 
-
 @Composable
 fun SkeletonBlock(modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(12.dp)) {
-    val transition = rememberInfiniteTransition(label = "Skeleton")
-    val alpha by transition.animateFloat(.35f, .8f, infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "Pulse")
-    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha), shape))
+    val transition = rememberInfiniteTransition(label = "Skeleton shimmer")
+    val phase by transition.animateFloat(-1f, 2f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "Shimmer")
+    val base = MaterialTheme.colorScheme.surfaceVariant
+    val highlight = MaterialTheme.colorScheme.surface
+    Box(modifier.clip(shape).drawBehind {
+        val x = size.width * phase
+        drawRect(Brush.linearGradient(listOf(base, highlight, base),
+            start = Offset(x - size.width * .4f, 0f), end = Offset(x + size.width * .4f, size.height)))
+    })
 }
 
 @Composable

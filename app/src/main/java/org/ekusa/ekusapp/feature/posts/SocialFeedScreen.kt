@@ -1,6 +1,13 @@
 package org.ekusa.ekusapp.feature.posts
 
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,13 +74,13 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
     var showAppeals by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<FeedPost?>(null) }
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 12.dp, bottom = 24.dp),
     ) {
-        item { PhotoStatusStrip() }
+        item { Box(Modifier.padding(horizontal = 16.dp)) { PhotoStatusStrip() } }
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Community feed", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text("Updates from your community", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -83,10 +90,10 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
             }
         }
         state.error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
-        if (state.cached) item { Text("Showing saved public posts", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (state.cached) item { Text("Showing saved posts", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         state.info?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.primary) } }
         if (state.loading && state.posts.isEmpty()) {
-            item { org.ekusa.ekusapp.core.design.FeedSkeleton() }
+            item { Box(Modifier.padding(16.dp)) { org.ekusa.ekusapp.core.design.FeedSkeleton() } }
         } else if (state.posts.isEmpty()) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
@@ -221,9 +228,14 @@ private fun FeedPostCard(
     onAppeal: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val likeWithFeedback = {
+        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        onLike()
+    }
     var menuOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MemberAvatar(post.authorId, post.fullName)
             Column(Modifier.weight(1f)) {
@@ -249,15 +261,38 @@ private fun FeedPostCard(
             if (ownPost) TextButton(onClick = onAppeal) { Text("Appeal this decision") }
         } else {
             imageKey?.let {
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center) {
-                    RemoteImage(it, Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 440.dp),
+                val burst = remember { Animatable(0f) }
+                var taps by remember { mutableIntStateOf(0) }
+                val liked by rememberUpdatedState(post.viewerLiked)
+                val like by rememberUpdatedState(likeWithFeedback)
+                LaunchedEffect(taps) {
+                    if (taps > 0) {
+                        burst.snapTo(0f)
+                        burst.animateTo(1f, androidx.compose.animation.core.tween(180))
+                        burst.animateTo(0f, androidx.compose.animation.core.tween(450))
+                    }
+                }
+                Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)
+                    .pointerInput(Unit) {
+                        detectTapGestures(onDoubleTap = {
+                            taps++
+                            if (!liked) like()
+                        })
+                    }, contentAlignment = Alignment.Center) {
+                    RemoteImage(it, Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 500.dp),
                         contentScale = ContentScale.Fit, publicCache = post.visibility == "public", showStatus = true)
+                    if (burst.value > 0f) Icon(Icons.Filled.Favorite, contentDescription = null,
+                        tint = androidx.compose.ui.graphics.Color.White,
+                        modifier = Modifier.size(80.dp).graphicsLayer {
+                            scaleX = .6f + burst.value * .8f
+                            scaleY = scaleX
+                            alpha = burst.value
+                        }.then(Modifier))
                 }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val scale by animateFloatAsState(if (post.viewerLiked) 1.15f else 1f, label = "Like")
-                IconButton(onClick = onLike) {
+                IconButton(onClick = { likeWithFeedback() }) {
                     Icon(if (post.viewerLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                         if (post.viewerLiked) "Unlike" else "Like",
                         tint = if (post.viewerLiked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
@@ -273,7 +308,7 @@ private fun FeedPostCard(
                         tint = if (post.viewerBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                 }
             }
-            if (post.body.isNotBlank()) Text(post.body, style = MaterialTheme.typography.bodyLarge)
+            if (post.body.isNotBlank()) Text(post.body, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyLarge)
         }
         Box(Modifier.fillMaxWidth().heightIn(min = 1.dp, max = 1.dp).background(MaterialTheme.colorScheme.outlineVariant))
     }

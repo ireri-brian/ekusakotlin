@@ -71,6 +71,13 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, viewModel: Pr
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    Box(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(20.dp))
+                        .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary,
+                            MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.tertiary))),
+                        contentAlignment = Alignment.CenterEnd) {
+                        Text("EKUSA", Modifier.padding(end = 16.dp), color = androidx.compose.ui.graphics.Color.White.copy(alpha = .8f),
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    }
                     Box(
                         Modifier.size(116.dp).clip(CircleShape)
                             .background(Brush.sweepGradient(EkusBrandColors.loginGradient)).padding(4.dp)

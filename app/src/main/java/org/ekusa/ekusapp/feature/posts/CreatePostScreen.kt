@@ -32,9 +32,9 @@ import org.ekusa.ekusapp.core.media.MemberAvatar
 import org.ekusa.ekusapp.feature.status.InstantComposer
 
 @Composable
-fun CreatePostScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
+fun CreatePostScreen(initialMode: String = "choose", viewModel: SocialFeedViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var mode by rememberSaveable { mutableStateOf("choose") }
+    var mode by rememberSaveable(initialMode) { mutableStateOf(initialMode) }
     var body by rememberSaveable { mutableStateOf("") }
     var visibility by rememberSaveable { mutableStateOf("public") }
     var comments by rememberSaveable { mutableStateOf("everyone") }

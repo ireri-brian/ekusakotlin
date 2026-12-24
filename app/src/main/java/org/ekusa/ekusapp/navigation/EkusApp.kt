@@ -9,6 +9,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -64,7 +72,6 @@ import org.ekusa.ekusapp.core.design.ThemePreference
 import org.ekusa.ekusapp.core.design.CommunityOnboarding
 import org.ekusa.ekusapp.core.design.communityWallpaper
 import org.ekusa.ekusapp.core.data.InterestPreferences
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -82,7 +89,6 @@ import org.ekusa.ekusapp.MainActivity
 import org.ekusa.ekusapp.BuildConfig
 import org.ekusa.ekusapp.core.design.EkusLoadingIndicator
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 
 private data class Destination(val route: String, val label: String, val icon: ImageVector)
 
@@ -184,16 +190,40 @@ private fun MainNavigation(
             clearPendingNotification()
         }
     }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var createMenu by remember { mutableStateOf(false) }
     Scaffold(
+        floatingActionButton = {
+            if (currentRoute != "create" && currentRoute != "compose-post" && currentRoute != "compose-instant" && !chatOpen) {
+                Box {
+                    FloatingActionButton(onClick = {
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                        createMenu = true
+                    }, containerColor = androidx.compose.ui.graphics.Color.Transparent) {
+                        Box(Modifier.size(56.dp).clip(CircleShape)
+                            .background(androidx.compose.ui.graphics.Brush.linearGradient(
+                                org.ekusa.ekusapp.core.design.EkusBrandColors.loginGradient))
+                            .semantics { contentDescription = "Create" }, contentAlignment = Alignment.Center) {
+                            org.ekusa.ekusapp.core.design.CreateSpark(Modifier.size(34.dp), androidx.compose.ui.graphics.Color.White, active = true)
+                        }
+                    }
+                    DropdownMenu(expanded = createMenu, onDismissRequest = { createMenu = false }) {
+                        DropdownMenuItem(text = { Text("Community post") }, onClick = { createMenu = false; navController.navigate("compose-post") })
+                        DropdownMenuItem(text = { Text("Instant story") }, onClick = { createMenu = false; navController.navigate("compose-instant") })
+                    }
+                }
+            }
+        },
         bottomBar = {
             if (currentRoute != "messages" || !chatOpen) NavigationBar(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(28.dp)),
                 containerColor = MaterialTheme.colorScheme.surface,
             ) {
-                destinations.forEach { destination ->
+                destinations.filter { it.route != "create" }.forEach { destination ->
                     NavigationBarItem(
                         selected = currentRoute == destination.route,
                         onClick = {
+                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                             navController.navigate(destination.route) {
                                 popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                                 launchSingleTop = true
@@ -202,12 +232,18 @@ private fun MainNavigation(
                         },
                         icon = {
                             val scale by animateFloatAsState(if (currentRoute == destination.route) 1.12f else 1f, label = "Navigation icon")
+                            Box(Modifier.size(42.dp).clip(CircleShape)
+                                .background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(
+                                    MaterialTheme.colorScheme.primary.copy(alpha = if (currentRoute == destination.route) .32f else 0f),
+                                    MaterialTheme.colorScheme.primary.copy(alpha = if (currentRoute == destination.route) .06f else 0f)
+                                ))), contentAlignment = Alignment.Center) {
                             if (destination.route == "create") {
                                 org.ekusa.ekusapp.core.design.CreateSpark(
                                     Modifier.size(26.dp).graphicsLayer { scaleX = scale; scaleY = scale },
                                     androidx.compose.material3.LocalContentColor.current, currentRoute == destination.route)
                             } else Icon(destination.icon, contentDescription = destination.label,
                                 modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
+                            }
                         },
                         label = { Text(destination.label) },
                     )
@@ -275,7 +311,7 @@ private fun MainNavigation(
                                         .map { it.title },
                                     interests = interests.orEmpty(),
                                 )
-                                HomeCommunityPreview(onConnect = { navController.navigate("connect") })
+                                HomeCommunityPreview(onConnect = { navController.navigate("connect") }, interests = interests.orEmpty())
                                 AnnouncementsScreen(
                                     onOpenNotifications = { navController.navigate("notifications") },
                                     viewModel = announcementViewModel,
@@ -286,6 +322,8 @@ private fun MainNavigation(
                         }
                     }
                 }
+                composable("compose-post") { CreatePostScreen(initialMode = "post") }
+                composable("compose-instant") { CreatePostScreen(initialMode = "instant") }
                 composable("notifications") {
                     NotificationsScreen(onBack = { navController.popBackStack() }, viewModel = notificationViewModel)
                 }
@@ -412,8 +450,8 @@ private fun AccountScreen(userId: String, email: String, onSignOut: () -> Unit, 
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Appearance", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     val context = LocalContext.current
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("System", "Light", "Dark").forEach { mode ->
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("System", "Light", "Dark", "OLED", "Pearl").forEach { mode ->
                             androidx.compose.material3.FilterChip(selected = ThemePreference.mode == mode,
                                 onClick = { ThemePreference.save(context, mode) }, label = { Text(mode) })
                         }

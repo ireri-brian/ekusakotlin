@@ -106,7 +106,7 @@ fun EkusTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     remember(context) { ThemePreference.load(context); true }
     val systemDark = isSystemInDarkTheme()
-    val darkTheme = when (ThemePreference.mode) { "Dark" -> true; "Light" -> false; else -> systemDark }
+    val darkTheme = when (ThemePreference.mode) { "Dark", "OLED" -> true; "Light", "Pearl" -> false; else -> systemDark }
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -118,7 +118,13 @@ fun EkusTheme(content: @Composable () -> Unit) {
             }
         }
     }
-    val base = if (darkTheme) DarkColors else LightColors
+    val base = when (ThemePreference.mode) {
+        "OLED" -> DarkColors.copy(background = Color.Black, surface = Color.Black,
+            surfaceVariant = Color(0xFF171717))
+        "Pearl" -> LightColors.copy(background = Color(0xFFF4F0EB), surface = Color(0xFFFFFBF6),
+            surfaceVariant = Color(0xFFEAE4DE))
+        else -> if (darkTheme) DarkColors else LightColors
+    }
     val accent = ThemePreference.accents[ThemePreference.accent]
     MaterialTheme(
         colorScheme = if (accent == null || ThemePreference.accent == "Blue") base else base.copy(

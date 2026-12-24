@@ -2,6 +2,8 @@ package org.ekusa.ekusapp.feature.messaging
 
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -55,6 +57,7 @@ internal fun ChatPhotoImage(
 internal fun ChatPhotoPreview(
     local: Uri? = null,
     key: String? = null,
+    gallery: List<String> = emptyList(),
     caption: String = "",
     onCaption: ((String) -> Unit)? = null,
     once: Boolean = false,
@@ -64,6 +67,8 @@ internal fun ChatPhotoPreview(
     onSend: (() -> Unit)? = null,
     onClose: () -> Unit,
 ) {
+    var selected by remember(key, gallery) { mutableIntStateOf(gallery.indexOf(key).coerceAtLeast(0)) }
+    val current = gallery.getOrNull(selected) ?: key
     Dialog(onDismissRequest = { if (!sending) onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Color(0xFF101116)).padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -71,7 +76,20 @@ internal fun ChatPhotoPreview(
                 Spacer(Modifier.weight(1f))
                 Text(if (onSend != null) "Photo preview" else "Chat photo", color = Color.White)
             }
-            ChatPhotoImage(Modifier.fillMaxWidth().weight(1f), local, key)
+            Box(Modifier.fillMaxWidth().weight(1f).pointerInput(gallery, selected) {
+                var distance = 0f
+                detectHorizontalDragGestures(onDragStart = { distance = 0f },
+                    onHorizontalDrag = { change, amount -> change.consume(); distance += amount },
+                    onDragEnd = {
+                        if (distance < -48.dp.toPx() && selected < gallery.lastIndex) selected++
+                        else if (distance > 48.dp.toPx() && selected > 0) selected--
+                    })
+            }) { ChatPhotoImage(Modifier.fillMaxSize(), local, current) }
+            if (gallery.size > 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(enabled = selected > 0, onClick = { selected-- }) { Text("Previous") }
+                Text("${selected + 1} / ${gallery.size}", color = Color.White)
+                TextButton(enabled = selected < gallery.lastIndex, onClick = { selected++ }) { Text("Next") }
+            }
             if (onCaption != null) {
                 OutlinedTextField(value = caption, onValueChange = onCaption, enabled = !sending,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),

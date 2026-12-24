@@ -24,7 +24,7 @@ import org.ekusa.ekusapp.core.media.RemoteImage
 import org.ekusa.ekusapp.feature.status.PhotoStatusViewModel
 
 @Composable
-fun HomeCommunityPreview(onConnect: () -> Unit, stories: PhotoStatusViewModel = hiltViewModel(), feed: SocialFeedViewModel = hiltViewModel()) {
+fun HomeCommunityPreview(onConnect: () -> Unit, interests: Set<String> = emptySet(), stories: PhotoStatusViewModel = hiltViewModel(), feed: SocialFeedViewModel = hiltViewModel()) {
     val storyState by stories.state.collectAsStateWithLifecycle()
     val feedState by feed.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { stories.refresh(); feed.refresh() }
@@ -42,18 +42,25 @@ fun HomeCommunityPreview(onConnect: () -> Unit, stories: PhotoStatusViewModel = 
                 }
             }
         }
-        val photos = feedState.posts.filter { feedState.imageLinks[it.id] != null && it.moderationState == "visible" }
-        if (photos.isNotEmpty()) {
+        val recommendations = feedState.posts.filter { it.moderationState == "visible" }
+            .sortedByDescending { post -> interests.count { interest -> post.body.contains(interest, ignoreCase = true) } }
+        if (recommendations.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Community photos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("For you", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 TextButton(onClick = onConnect) { Text("View feed") }
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(photos.take(8), key = { it.id }) { post ->
-                    Box(Modifier.size(112.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onConnect)) {
-                        feedState.imageLinks[post.id]?.let {
-                            RemoteImage(it, Modifier.fillMaxSize(), "Photo by ${post.fullName}", ContentScale.Crop,
-                                publicCache = post.visibility == "public", showStatus = true)
+                items(recommendations.take(8), key = { it.id }) { post ->
+                    Surface(Modifier.width(180.dp).clickable(onClick = onConnect), shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant) {
+                        Column {
+                            val image = feedState.imageLinks[post.id]
+                            if (image != null) RemoteImage(image, Modifier.fillMaxWidth().height(100.dp),
+                                "Photo by ${post.fullName}", ContentScale.Crop, showStatus = true)
+                            Column(Modifier.padding(10.dp)) {
+                                Text(post.fullName, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text(post.body, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 }

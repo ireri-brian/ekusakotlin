@@ -147,6 +147,7 @@ class PhotoStatusViewModel @Inject constructor(private val supabase: SupabaseCli
 @Composable
 fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     org.ekusa.ekusapp.core.network.RefreshOnReconnect { viewModel.refresh() }
     var composing by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<PhotoStatus?>(null) }
@@ -229,6 +230,7 @@ fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
                 }
                 Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)).pointerInput(index, stories.size) {
                     detectTapGestures { position ->
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                         if (position.x < size.width / 2f) {
                             if (index > 0) index--
                         } else {
@@ -249,8 +251,8 @@ fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
                 }, contentAlignment = Alignment.Center) {
                     AnimatedContent(targetState = status, label = "Story transition", transitionSpec = {
                         val forward = stories.indexOfFirst { it.id == targetState.id } >= stories.indexOfFirst { it.id == initialState.id }
-                        slideInHorizontally { if (forward) it else -it } togetherWith
-                            slideOutHorizontally { if (forward) -it else it }
+                        slideInHorizontally(animationSpec = tween(260)) { if (forward) it else -it } togetherWith
+                            slideOutHorizontally(animationSpec = tween(260)) { if (forward) -it else it }
                     }) { story ->
                         RemoteImage(story.imageKey, Modifier.fillMaxSize(), "Story by ${story.fullName}", showStatus = true)
                     }

@@ -1,11 +1,11 @@
 package org.ekusa.ekusapp.feature.messaging
-
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -67,7 +68,6 @@ import org.ekusa.ekusapp.feature.membership.MemberProfile
 import org.ekusa.ekusapp.feature.status.prepareCameraPhoto
 import java.io.File
 import kotlin.math.roundToInt
-
 @Composable
 fun MessagingScreen(
     onChatOpenChanged: (Boolean) -> Unit = {},
@@ -85,7 +85,6 @@ fun MessagingScreen(
     if (active == null) Inbox(state, viewModel)
     else Conversation(state, state.conversations.firstOrNull { it.id == active }, viewModel)
 }
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
@@ -103,7 +102,7 @@ private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Messages", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text(if (state.cached) "Saved conversations � offline or refreshing" else "Your conversations", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (state.cached) "Saved conversations · offline or refreshing" else "Your conversations", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) search = "" }) {
                     Icon(Icons.Outlined.Search, "Search conversations", tint = MaterialTheme.colorScheme.primary)
@@ -196,7 +195,6 @@ private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
     if (groupDialog) GroupDialog(viewModel) { groupDialog = false }
     profile?.let { ProfileDialog(it, viewModel) { profile = null } }
 }
-
 @Composable
 private fun GroupDialog(viewModel: MessagingViewModel, close: () -> Unit) {
     var name by remember { mutableStateOf("") }
@@ -208,9 +206,7 @@ private fun GroupDialog(viewModel: MessagingViewModel, close: () -> Unit) {
         } }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { viewModel.createGroup(name, members); close() }) { Text("Create") } },
         dismissButton = { TextButton(onClick = close) { Text("Cancel") } })
 }
-
 private data class ProfileTarget(val id: String, val name: String, val username: String)
-
 @Composable
 private fun ProfileDialog(target: ProfileTarget, viewModel: MessagingViewModel, close: () -> Unit) {
     var profile by remember(target.id) { mutableStateOf<MemberProfile?>(null) }
@@ -245,28 +241,27 @@ private fun ProfileDialog(target: ProfileTarget, viewModel: MessagingViewModel, 
             }
         } }, confirmButton = { TextButton(onClick = close) { Text("Close") } })
 }
-
 @Composable
 private fun InitialAvatar(name: String) {
     Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
         Text(name.firstOrNull()?.uppercase() ?: "E", color = MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }
-
 private data class ChatTone(val name: String, val color: Color)
 private val chatTones = listOf(
     ChatTone("Ocean", Color(0xFF1764C5)), ChatTone("Violet", Color(0xFF6944BC)),
     ChatTone("Rose", Color(0xFFB83767)), ChatTone("Forest", Color(0xFF19765A)),
     ChatTone("Amber", Color(0xFF965613)),
 )
-
 @Composable
 private fun Conversation(state: MessagingState, item: ConversationSummary?, viewModel: MessagingViewModel) {
     val conversationId = state.activeConversationId ?: return
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("chat_colors", Context.MODE_PRIVATE) }
     var toneName by remember(conversationId) { mutableStateOf(prefs.getString(conversationId, "Ocean") ?: "Ocean") }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val tone = chatTones.firstOrNull { it.name == toneName } ?: chatTones.first()
+    val photoGallery = remember(state.messages, state.imageLinks) { state.messages.mapNotNull { state.imageLinks[it.id] } }
     val name = if (item?.kind == "group") item.title ?: "Group" else item?.otherName.orEmpty().ifBlank { "Conversation" }
     var text by rememberSaveable(conversationId) { mutableStateOf("") }
     var photo by rememberSaveable(conversationId) { mutableStateOf<String?>(null) }
@@ -285,7 +280,6 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     var lastVersion by remember { mutableIntStateOf(state.draftVersion) }
-
     fun discardCamera(value: String?) {
         if (value == null) return
         val uri = Uri.parse(value)
@@ -343,8 +337,8 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
             }
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Text(when {
-                    state.typingMemberIds.isNotEmpty() -> "Typing..."
+                if (state.typingMemberIds.isNotEmpty()) TypingDots(tone.color)
+                else Text(when {
                     item?.kind == "group" -> state.members.size.toString() + " members"
                     memberId != null && memberId in state.onlineMemberIds -> "Online"
                     else -> "Direct chat"
@@ -370,7 +364,7 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
                 }
             }
             if (state.loadingMessages && state.messages.isEmpty()) org.ekusa.ekusapp.core.design.ChatSkeleton()
-            if (state.cachedMessages) Text("Saved messages � reconnect to refresh", Modifier.padding(8.dp),
+            if (state.cachedMessages) Text("Saved messages · reconnect to refresh", Modifier.padding(8.dp),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -385,6 +379,7 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
                     val quoted = message.replyTo?.let { id -> state.messages.firstOrNull { it.id == id } }
                     ChatBubble(message, quoted, state.imageLinks[message.id], state.privacy[message.id],
                         message.senderId == me, item?.kind == "group", tone, state.receipts[message.id] ?: "sent",
+                        gallery = photoGallery,
                         onOpen = { viewModel.openOnce(message.id) }, onReply = { reply = message },
                         onReact = { viewModel.react(message) }, onDelete = { viewModel.deleteMessage(message) },
                         onRetryPhoto = { viewModel.refreshMessages(conversationId) })
@@ -451,7 +446,10 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
                     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                     disabledIndicatorColor = Color.Transparent))
             FilledIconButton(enabled = !state.sending && !preparing && (text.isNotBlank() || photo != null),
-                onClick = { viewModel.sendDraft(text, photo?.let { Uri.parse(it) }, reply?.id, lifetime, once) },
+                onClick = {
+                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    viewModel.sendDraft(text, photo?.let { Uri.parse(it) }, reply?.id, lifetime, once)
+                },
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = tone.color, contentColor = Color.White)) {
                 if (state.sending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
                 else Icon(Icons.Outlined.Send, "Send message")
@@ -470,7 +468,7 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
             chatTones.forEach { choice ->
                 Box(Modifier.size(40.dp).clip(CircleShape).background(choice.color).clickable {
                     toneName = choice.name; prefs.edit().putString(conversationId, choice.name).apply(); colorMenu = false
-                }, contentAlignment = Alignment.Center) { if (toneName == choice.name) Text("✓", color = Color.White) }
+                }, contentAlignment = Alignment.Center) { if (toneName == choice.name) Text("âœ“", color = Color.White) }
             }
         } }, confirmButton = { TextButton(onClick = { colorMenu = false }) { Text("Close") } })
     if (timerMenu) AlertDialog(onDismissRequest = { timerMenu = false }, title = { Text("Disappearing messages") },
@@ -486,14 +484,12 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
             confirmButton = { TextButton(onClick = viewModel::closeOnce) { Text("Close photo") } })
     }
 }
-
 private fun timerLabel(seconds: Int?): String = when (seconds) {
     86400 -> "24 hours"
     604800 -> "7 days"
     7776000 -> "90 days"
     else -> "Off"
 }
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChatBubble(
@@ -505,6 +501,7 @@ private fun ChatBubble(
     group: Boolean,
     tone: ChatTone,
     receipt: String,
+    gallery: List<String>,
     onOpen: () -> Unit,
     onReply: () -> Unit,
     onReact: () -> Unit,
@@ -519,7 +516,11 @@ private fun ChatBubble(
     val threshold = with(LocalDensity.current) { 60.dp.toPx() }
     val offset by animateFloatAsState(drag, animationSpec = androidx.compose.animation.core.tween(if (dragging) 0 else 180), label = "Reply swipe")
     val latestReply by rememberUpdatedState(onReply)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+    var entered by remember(message.id) { mutableStateOf(false) }
+    LaunchedEffect(message.id) { entered = true }
+    val appearance by animateFloatAsState(if (entered) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(180), label = "Message arrival")
+    Row(Modifier.fillMaxWidth().graphicsLayer { alpha = appearance; translationY = (1f - appearance) * 8.dp.toPx() }, horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Box(Modifier.offset { IntOffset(offset.roundToInt(), 0) }.pointerInput(message.id) {
             detectHorizontalDragGestures(
                 onDragStart = { dragging = true },
@@ -575,7 +576,7 @@ private fun ChatBubble(
                             if (imageKey != null) ChatPhotoImage(
                                 Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(12.dp))
                                     .clickable { showPhoto = true }, key = imageKey)
-                            else TextButton(onClick = onRetryPhoto) { Text("Photo unavailable · Retry") }
+                            else TextButton(onClick = onRetryPhoto) { Text("Photo unavailable Â· Retry") }
                             if (message.body.isNotBlank()) Text(message.body, style = MaterialTheme.typography.bodyLarge)
                         }
                         else -> Text(message.body, style = MaterialTheme.typography.bodyLarge)
@@ -600,7 +601,7 @@ private fun ChatBubble(
             }
         }
     }
-    if (showPhoto && imageKey != null) ChatPhotoPreview(key = imageKey, onClose = { showPhoto = false })
+    if (showPhoto && imageKey != null) ChatPhotoPreview(key = imageKey, gallery = gallery, onClose = { showPhoto = false })
     if (details) AlertDialog(onDismissRequest = { details = false }, title = { Text("Message details") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("From " + message.senderName)
@@ -610,4 +611,17 @@ private fun ChatBubble(
             privacy?.expiresAt?.let { Text("Expires " + it.replace('T', ' ')) }
             if (privacy?.viewOnce == true) Text("View once")
         } }, confirmButton = { TextButton(onClick = { details = false }) { Text("Close") } })
+}
+@Composable
+private fun TypingDots(color: Color) {
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "Typing")
+    val phase by transition.animateFloat(0f, 3f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900,
+            easing = androidx.compose.animation.core.LinearEasing)), label = "Typing dots")
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Typing", style = MaterialTheme.typography.bodySmall, color = color)
+        repeat(3) { index ->
+            Box(Modifier.size(6.dp).background(color.copy(alpha = if (phase.toInt() == index) 1f else .3f), CircleShape))
+        }
+    }
 }
