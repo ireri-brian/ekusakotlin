@@ -1,5 +1,7 @@
 package org.ekusa.ekusapp.feature.administration
 
+import org.ekusa.ekusapp.core.network.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -51,7 +53,7 @@ class AdministrationViewModel @Inject constructor(
                 loadAdministrationData()
                 mutableState.value = mutableState.value.copy(loading = false)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(loading = false, error = error.message ?: "Could not load administration data.")
+                mutableState.value = mutableState.value.copy(loading = false, error = error.userMessage("Could not load administration data."))
             }
         }
     }
@@ -109,7 +111,7 @@ class AdministrationViewModel @Inject constructor(
                 val results = search(query)
                 mutableState.value = mutableState.value.copy(searching = false, members = results)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(searching = false, error = error.message ?: "Could not search members.")
+                mutableState.value = mutableState.value.copy(searching = false, error = error.userMessage("Could not search members."))
             }
         }
     }
@@ -252,7 +254,7 @@ class AdministrationViewModel @Inject constructor(
                 })
                 mutableState.value = mutableState.value.copy(saving = false, info = "Suspension appeal submitted for review.")
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(saving = false, error = error.message ?: "Could not submit suspension appeal.")
+                mutableState.value = mutableState.value.copy(saving = false, error = error.userMessage("Could not submit suspension appeal."))
             }
         }
     }
@@ -267,7 +269,7 @@ class AdministrationViewModel @Inject constructor(
                 val members = if (currentQuery.trim().length >= 2) search(currentQuery) else emptyList()
                 mutableState.value = mutableState.value.copy(saving = false, members = members, info = successMessage)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(saving = false, error = error.message ?: "The administration action failed.")
+                mutableState.value = mutableState.value.copy(saving = false, error = error.userMessage("The administration action failed."))
             }
         }
     }

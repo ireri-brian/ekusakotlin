@@ -1,5 +1,7 @@
 package org.ekusa.ekusapp.feature.membership
 
+import org.ekusa.ekusapp.core.network.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -59,7 +61,7 @@ class MemberDirectoryViewModel @Inject constructor(private val supabase: Supabas
                     error = null,
                 )
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not load blocked members.")
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not load blocked members."))
             }
         }
     }
@@ -90,7 +92,7 @@ class MemberDirectoryViewModel @Inject constructor(private val supabase: Supabas
                 ).decodeList<MemberProfile>()
                 mutableState.value = mutableState.value.copy(loading = false, members = result, error = null)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(loading = false, error = error.message ?: "Could not load members.")
+                mutableState.value = mutableState.value.copy(loading = false, error = error.userMessage("Could not load members."))
             }
         }
     }
@@ -107,7 +109,7 @@ class MemberDirectoryViewModel @Inject constructor(private val supabase: Supabas
                 val next = if (member.followState == null) if (member.visibility == "private") "pending" else "accepted" else null
                 mutableState.value = mutableState.value.copy(members = mutableState.value.members.map { if (it.id == member.id) it.copy(followState = next) else it })
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not update follow status.")
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not update follow status."))
             }
         }
     }
@@ -125,7 +127,7 @@ class MemberDirectoryViewModel @Inject constructor(private val supabase: Supabas
                 if (currentlyBlocked) blocked.remove(member.id) else blocked.add(member.id)
                 mutableState.value = mutableState.value.copy(blockedMemberIds = blocked, error = null)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not update block status.")
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not update block status."))
             }
         }
     }

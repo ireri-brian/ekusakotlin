@@ -1,5 +1,7 @@
 package org.ekusa.ekusapp.feature.messaging
 
+import org.ekusa.ekusapp.core.network.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -85,7 +87,7 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
                 val items = supabase.postgrest.rpc("get_conversation_inbox").decodeList<ConversationSummary>()
                 mutableState.value = mutableState.value.copy(loading = false, conversations = items)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(loading = false, error = error.message ?: "Could not load messages.")
+                mutableState.value = mutableState.value.copy(loading = false, error = error.userMessage("Could not load messages."))
             }
         }
     }
@@ -104,7 +106,7 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
                 refreshInbox()
                 openConversation(conversationId)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not start conversation.")
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not start conversation."))
             }
         }
     }
@@ -127,7 +129,7 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
                 refreshInbox()
                 openConversation(conversationId)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not create group.")
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not create group."))
             }
         }
     }
@@ -217,7 +219,7 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
                 loadMessages(conversation)
                 refreshInbox()
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(sending = false, error = error.message ?: "Could not send message.")
+                mutableState.value = mutableState.value.copy(sending = false, error = error.userMessage("Could not send message."))
             }
         }
     }
@@ -228,7 +230,7 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
                 supabase.postgrest.rpc("delete_message_for_everyone", buildJsonObject { put("target_message", message.id) })
                 loadMessages(message.conversationId)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not delete message.")
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not delete message."))
             }
         }
     }
@@ -247,7 +249,7 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
                     supabase.from("message_reactions").insert(ReactionChange(message.id, me, reaction))
                 }
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not react to message.")
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not react to message."))
             }
         }
     }
@@ -266,7 +268,7 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
                     })
                 }
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(loadingMessages = false, error = error.message ?: "Could not load conversation.")
+                mutableState.value = mutableState.value.copy(loadingMessages = false, error = error.userMessage("Could not load conversation."))
             }
         }
     }

@@ -46,7 +46,7 @@ import org.ekusa.ekusapp.R
 import org.ekusa.ekusapp.core.design.EkusBrandColors
 
 @Composable
-fun AuthScreen(state: AuthUiState, viewModel: AuthViewModel) {
+fun AuthScreen(state: AuthUiState, viewModel: AuthViewModel, internetAvailable: Boolean) {
     var registering by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf(state.email) }
     var password by remember { mutableStateOf("") }
@@ -133,6 +133,13 @@ fun AuthScreen(state: AuthUiState, viewModel: AuthViewModel) {
                 modifier = Modifier.fillMaxWidth().padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(13.dp),
             ) {
+                if (!internetAvailable) {
+                    Text(
+                        "Connect to the internet to continue.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
                 if (state.awaitingEmailVerification) {
                     Text(state.info ?: "Open the confirmation link in your email. EKUSApp will return here when your email is confirmed.", color = MaterialTheme.colorScheme.onSurface)
                     Button(onClick = { registering = false }, modifier = Modifier.fillMaxWidth()) { Text("Back to sign in") }

@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,9 +15,13 @@ import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -51,6 +56,7 @@ import org.ekusa.ekusapp.feature.profile.ProfileEditorScreen
 import org.ekusa.ekusapp.feature.posts.CreatePostScreen
 import org.ekusa.ekusapp.feature.posts.SocialFeedScreen
 import org.ekusa.ekusapp.feature.announcements.AnnouncementsScreen
+import org.ekusa.ekusapp.feature.announcements.AnnouncementViewModel
 import org.ekusa.ekusapp.feature.messaging.MessagingScreen
 import org.ekusa.ekusapp.feature.notifications.NotificationsScreen
 import org.ekusa.ekusapp.feature.notifications.NotificationViewModel
@@ -81,6 +87,7 @@ fun EkusApp() {
     val authViewModel: AuthViewModel = hiltViewModel()
     val authState by authViewModel.state.collectAsStateWithLifecycle()
     val activity = LocalContext.current as? MainActivity
+    val internetAvailable = rememberInternetAvailability()
     LaunchedEffect(activity?.pendingAuthMessage) {
         val currentActivity = activity
         if (currentActivity?.pendingAuthMessage != null) {
@@ -93,6 +100,7 @@ fun EkusApp() {
         !authState.signedIn -> AuthScreen(
             authState.copy(info = activity?.pendingAuthMessage ?: authState.info),
             authViewModel,
+            internetAvailable = internetAvailable,
         )
         else -> MainNavigation(
             authState.userId.orEmpty(), authState.email, authViewModel::signOut,
@@ -132,6 +140,8 @@ private fun MainNavigation(
     val notificationViewModel: NotificationViewModel = hiltViewModel()
     val administrationViewModel: AdministrationViewModel = hiltViewModel()
     val administrationState by administrationViewModel.state.collectAsStateWithLifecycle()
+    val announcementViewModel: AnnouncementViewModel = hiltViewModel()
+    val announcementState by announcementViewModel.state.collectAsStateWithLifecycle()
     val internetAvailable = rememberInternetAvailability()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
@@ -206,10 +216,20 @@ private fun MainNavigation(
                                 userId = userId,
                                 email = email,
                                 onSignOut = onSignOut,
-                                showAdministration = administrationState.capabilities.hasAdministrationAccess || administrationState.capabilities.isSuspended,
-                                onOpenAdministration = { navController.navigate("administration") },
                             )
-                            "home" -> AnnouncementsScreen(onOpenNotifications = { navController.navigate("notifications") })
+                            "home" -> Column(Modifier.fillMaxSize()) {
+                                HomeMenu(
+                                    canManageAnnouncements = announcementState.permissions.canPublish || announcementState.permissions.canPin || announcementState.permissions.canReadership,
+                                    canAdminister = administrationState.capabilities.hasAdministrationAccess || administrationState.capabilities.isSuspended,
+                                    onNotifications = { navController.navigate("notifications") },
+                                    onAnnouncements = { navController.navigate("manage-announcements") },
+                                    onAdministration = { navController.navigate("administration") },
+                                )
+                                AnnouncementsScreen(
+                                    onOpenNotifications = { navController.navigate("notifications") },
+                                    viewModel = announcementViewModel,
+                                )
+                            }
                             "messages" -> MessagingScreen()
                             else -> FoundationScreen(destination)
                         }
@@ -220,6 +240,44 @@ private fun MainNavigation(
                 }
                 composable("administration") {
                     AdministrationScreen(onBack = { navController.popBackStack() }, viewModel = administrationViewModel)
+                }
+                composable("manage-announcements") {
+                    AnnouncementsScreen(
+                        onOpenNotifications = { navController.navigate("notifications") },
+                        viewModel = announcementViewModel,
+                        managementMode = true,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeMenu(
+    canManageAnnouncements: Boolean,
+    canAdminister: Boolean,
+    onNotifications: () -> Unit,
+    onAnnouncements: () -> Unit,
+    onAdministration: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("EKUSA", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        androidx.compose.foundation.layout.Box {
+            IconButton(onClick = { expanded = true }) { Icon(Icons.Outlined.Menu, contentDescription = "Home menu") }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                DropdownMenuItem(text = { Text("Notifications") }, onClick = { expanded = false; onNotifications() })
+                if (canManageAnnouncements) {
+                    DropdownMenuItem(text = { Text("Publish and manage announcements") }, onClick = { expanded = false; onAnnouncements() })
+                }
+                if (canAdminister) {
+                    DropdownMenuItem(text = { Text("Administration") }, onClick = { expanded = false; onAdministration() })
                 }
             }
         }
@@ -270,12 +328,11 @@ private fun ConnectScreen() {
 }
 
 @Composable
-private fun AccountScreen(userId: String, email: String, onSignOut: () -> Unit, showAdministration: Boolean, onOpenAdministration: () -> Unit) {
+private fun AccountScreen(userId: String, email: String, onSignOut: () -> Unit) {
     Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Your account", style = androidx.compose.material3.MaterialTheme.typography.headlineMedium)
         Text(email, style = androidx.compose.material3.MaterialTheme.typography.bodyLarge)
         ProfileEditorScreen(userId)
-        if (showAdministration) androidx.compose.material3.OutlinedButton(onClick = onOpenAdministration) { Text("Administration") }
         androidx.compose.material3.OutlinedButton(onClick = onSignOut) { Text("Sign out") }
         Text("Profile photo upload is waiting on the secure R2 upload service.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
     }

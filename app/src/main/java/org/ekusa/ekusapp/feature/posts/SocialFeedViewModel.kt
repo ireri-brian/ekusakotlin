@@ -1,5 +1,7 @@
 package org.ekusa.ekusapp.feature.posts
 
+import org.ekusa.ekusapp.core.network.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -56,7 +58,7 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
                 val posts = supabase.postgrest.rpc("get_social_feed").decodeList<FeedPost>()
                 mutableState.value = mutableState.value.copy(loading = false, loadingMore = false, hasMore = posts.size == 25, posts = posts, info = infoMessage)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(loading = false, error = error.message ?: "Could not load the feed.")
+                mutableState.value = mutableState.value.copy(loading = false, error = error.userMessage("Could not load the feed."))
             }
         }
     }
@@ -79,7 +81,7 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
                     posts = mutableState.value.posts + next.filterNot { it.id in existing },
                 )
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(loadingMore = false, error = error.message ?: "Could not load more posts.")
+                mutableState.value = mutableState.value.copy(loadingMore = false, error = error.userMessage("Could not load more posts."))
             }
         }
     }
@@ -98,7 +100,7 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
                 mutableState.value = mutableState.value.copy(saving = false, info = "Post shared.")
                 refresh()
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(saving = false, error = error.message ?: "Could not share this post.")
+                mutableState.value = mutableState.value.copy(saving = false, error = error.userMessage("Could not share this post."))
             }
         }
     }
@@ -148,7 +150,7 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
                 ).decodeList<PostComment>()
                 mutableState.value = mutableState.value.copy(loadingComments = false, comments = comments)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(loadingComments = false, error = error.message ?: "Could not load comments.")
+                mutableState.value = mutableState.value.copy(loadingComments = false, error = error.userMessage("Could not load comments."))
             }
         }
     }
@@ -172,7 +174,7 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
                 mutableState.value = mutableState.value.copy(saving = false)
                 refresh(if (result.postWasHidden) "Report received. The post was hidden for moderator review." else "Report received for moderator review.")
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(saving = false, error = error.message ?: "Could not submit report.")
+                mutableState.value = mutableState.value.copy(saving = false, error = error.userMessage("Could not submit report."))
             }
         }
     }
@@ -212,7 +214,7 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
                 val appeals = supabase.postgrest.rpc("get_my_moderation_appeals").decodeList<MemberAppeal>()
                 mutableState.value = mutableState.value.copy(saving = false, myAppeals = appeals)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(saving = false, error = error.message ?: "Could not load appeals.")
+                mutableState.value = mutableState.value.copy(saving = false, error = error.userMessage("Could not load appeals."))
             }
         }
     }
@@ -225,7 +227,7 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
                 mutableState.value = mutableState.value.copy(saving = false)
                 refresh(successMessage)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(saving = false, error = error.message ?: "Could not complete the moderation action.")
+                mutableState.value = mutableState.value.copy(saving = false, error = error.userMessage("Could not complete the moderation action."))
             }
         }
     }
@@ -233,7 +235,7 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
     private fun runAction(postId: String, action: suspend () -> Unit) {
         viewModelScope.launch {
             try { action() }
-            catch (error: Exception) { mutableState.value = mutableState.value.copy(error = error.message ?: "That action could not be completed.") }
+            catch (error: Exception) { mutableState.value = mutableState.value.copy(error = error.userMessage("That action could not be completed.")) }
         }
     }
 

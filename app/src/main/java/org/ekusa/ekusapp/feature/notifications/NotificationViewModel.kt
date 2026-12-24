@@ -1,5 +1,7 @@
 package org.ekusa.ekusapp.feature.notifications
 
+import org.ekusa.ekusapp.core.network.userMessage
+
 import android.Manifest
 import android.content.Context
 import android.content.SharedPreferences
@@ -55,7 +57,7 @@ class NotificationViewModel @Inject constructor(
                 val preferences = supabase.postgrest.rpc("get_my_notification_preferences").decodeSingle<NotificationPreferences>()
                 mutableState.value = mutableState.value.copy(loading = false, notifications = items, preferences = preferences)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(loading = false, error = error.message ?: "Could not load notifications.")
+                mutableState.value = mutableState.value.copy(loading = false, error = error.userMessage("Could not load notifications."))
             }
         }
     }
@@ -86,7 +88,7 @@ class NotificationViewModel @Inject constructor(
                 })
                 mutableState.value = mutableState.value.copy(info = "This device is registered for push notifications.")
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not save this device registration.")
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not save this device registration."))
             }
         }
     }
@@ -116,7 +118,7 @@ class NotificationViewModel @Inject constructor(
                 })
                 mutableState.value = mutableState.value.copy(saving = false, preferences = preferences, info = "Notification settings saved.")
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(saving = false, error = error.message ?: "Could not save notification settings.")
+                mutableState.value = mutableState.value.copy(saving = false, error = error.userMessage("Could not save notification settings."))
             }
         }
     }
@@ -130,7 +132,7 @@ class NotificationViewModel @Inject constructor(
             try {
                 supabase.postgrest.rpc("mark_notification_read", buildJsonObject { put("target_notification", item.id) })
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not mark notification as read.")
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not mark notification as read."))
             }
         }
     }
@@ -141,7 +143,7 @@ class NotificationViewModel @Inject constructor(
                 supabase.postgrest.rpc("mark_all_notifications_read")
                 mutableState.value = mutableState.value.copy(notifications = mutableState.value.notifications.map { it.copy(readAt = it.readAt ?: "pending") })
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not mark notifications as read.")
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not mark notifications as read."))
             }
         }
     }

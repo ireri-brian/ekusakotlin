@@ -30,7 +30,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 private val categories = listOf("general", "events", "important_notices", "welfare", "opportunities")
 
 @Composable
-fun AnnouncementsScreen(onOpenNotifications: () -> Unit, viewModel: AnnouncementViewModel = hiltViewModel()) {
+fun AnnouncementsScreen(
+    onOpenNotifications: () -> Unit,
+    viewModel: AnnouncementViewModel = hiltViewModel(),
+    managementMode: Boolean = false,
+    onBack: () -> Unit = {},
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var selectedCategory by remember { mutableStateOf("general") }
     var title by remember { mutableStateOf("") }
@@ -41,6 +46,7 @@ fun AnnouncementsScreen(onOpenNotifications: () -> Unit, viewModel: Announcement
     var commentTarget by remember { mutableStateOf<Announcement?>(null) }
     var readerTarget by remember { mutableStateOf<Announcement?>(null) }
     var commentBody by remember { mutableStateOf("") }
+    val visibleAnnouncements = if (managementMode) state.announcements else state.announcements.filter { it.publishedAt != null }
 
     LaunchedEffect(state.info) {
         if (state.info == "Announcement submitted.") {
@@ -51,18 +57,19 @@ fun AnnouncementsScreen(onOpenNotifications: () -> Unit, viewModel: Announcement
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
-                Text("EKUSA announcements", style = MaterialTheme.typography.headlineSmall)
-                Text("Official notices and association updates", style = MaterialTheme.typography.bodyMedium)
+                Text(if (managementMode) "Manage announcements" else "EKUSA announcements", style = MaterialTheme.typography.headlineSmall)
+                Text(if (managementMode) "Publish and manage official notices" else "Official notices and association updates", style = MaterialTheme.typography.bodyMedium)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = onOpenNotifications) { Text("Notifications") }
+                if (managementMode) TextButton(onClick = onBack) { Text("Back") }
+                else TextButton(onClick = onOpenNotifications) { Text("Notifications") }
                 TextButton(onClick = viewModel::refresh) { Text("Refresh") }
             }
         }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         state.info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
 
-        if (state.permissions.canPublish) {
+        if (managementMode && state.permissions.canPublish) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Publish announcement", style = MaterialTheme.typography.titleMedium)
@@ -90,9 +97,9 @@ fun AnnouncementsScreen(onOpenNotifications: () -> Unit, viewModel: Announcement
             }
         }
 
-        if (state.loading && state.announcements.isEmpty()) CircularProgressIndicator()
-        if (!state.loading && state.announcements.isEmpty()) Text("No announcements yet.", modifier = Modifier.padding(vertical = 16.dp))
-        state.announcements.forEach { announcement ->
+        if (state.loading && visibleAnnouncements.isEmpty()) CircularProgressIndicator()
+        if (!state.loading && visibleAnnouncements.isEmpty()) Text("No announcements yet.", modifier = Modifier.padding(vertical = 16.dp))
+        visibleAnnouncements.forEach { announcement ->
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -108,8 +115,8 @@ fun AnnouncementsScreen(onOpenNotifications: () -> Unit, viewModel: Announcement
                         TextButton(onClick = { viewModel.markRead(announcement); viewModel.loadComments(announcement); commentTarget = announcement; commentBody = "" }) {
                             Text("${announcement.commentCount} comments${if (announcement.viewerHasRead) " · Read" else ""}")
                         }
-                        if (state.permissions.canPin && announcement.publishedAt != null) TextButton(onClick = { viewModel.togglePinned(announcement) }) { Text(if (announcement.pinnedAt == null) "Pin" else "Unpin") }
-                        if (state.permissions.canReadership && announcement.publishedAt != null) TextButton(onClick = { readerTarget = announcement; viewModel.loadReaders(announcement) }) { Text("Readership") }
+                        if (managementMode && state.permissions.canPin && announcement.publishedAt != null) TextButton(onClick = { viewModel.togglePinned(announcement) }) { Text(if (announcement.pinnedAt == null) "Pin" else "Unpin") }
+                        if (managementMode && state.permissions.canReadership && announcement.publishedAt != null) TextButton(onClick = { readerTarget = announcement; viewModel.loadReaders(announcement) }) { Text("Readership") }
                     }
                 }
             }

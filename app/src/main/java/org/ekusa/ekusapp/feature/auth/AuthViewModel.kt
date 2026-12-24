@@ -1,5 +1,10 @@
 package org.ekusa.ekusapp.feature.auth
 
+import org.ekusa.ekusapp.core.network.userMessage
+import org.ekusa.ekusapp.core.network.CONNECT_TO_INTERNET
+import org.ekusa.ekusapp.core.network.hasInternetConnection
+import kotlinx.coroutines.CancellationException
+
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -92,7 +97,7 @@ class AuthViewModel @Inject constructor(
         mutableState.value = mutableState.value.copy(loading = false, info = "If an account exists for that address, a password reset email is on the way.", error = null)
     }
 
-    fun signOut() = runRequest {
+    fun signOut() = runRequest(requiresInternet = false) {
         val installationId = context.getSharedPreferences(EkusaFirebaseMessagingService.PREFERENCES, Context.MODE_PRIVATE)
             .getString(EkusaFirebaseMessagingService.INSTALLATION_ID, null)
         if (!installationId.isNullOrBlank()) {
@@ -108,12 +113,17 @@ class AuthViewModel @Inject constructor(
         mutableState.value = AuthUiState(loading = false)
     }
 
-    private fun runRequest(block: suspend () -> Unit) {
+    private fun runRequest(requiresInternet: Boolean = true, block: suspend () -> Unit) {
         viewModelScope.launch {
+            if (requiresInternet && !hasInternetConnection(context)) {
+                mutableState.value = mutableState.value.copy(loading = false, error = CONNECT_TO_INTERNET, info = null)
+                return@launch
+            }
             mutableState.value = mutableState.value.copy(loading = true, error = null, info = null)
             try { block() }
+            catch (error: CancellationException) { throw error }
             catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(loading = false, error = error.message ?: "Something went wrong. Try again.")
+                mutableState.value = mutableState.value.copy(loading = false, error = error.userMessage("Something went wrong. Try again."))
             }
         }
     }

@@ -1,5 +1,7 @@
 package org.ekusa.ekusapp.feature.announcements
 
+import org.ekusa.ekusapp.core.network.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -46,7 +48,7 @@ class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseCl
                 val items = supabase.postgrest.rpc("get_announcements").decodeList<Announcement>()
                 mutableState.value = mutableState.value.copy(loading = false, permissions = permissions, announcements = items)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(loading = false, error = error.message ?: "Could not load announcements.")
+                mutableState.value = mutableState.value.copy(loading = false, error = error.userMessage("Could not load announcements."))
             }
         }
     }
@@ -72,7 +74,7 @@ class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseCl
                 mutableState.value = mutableState.value.copy(saving = false, info = "Announcement submitted.")
                 refresh()
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(saving = false, error = error.message ?: "Could not publish announcement.")
+                mutableState.value = mutableState.value.copy(saving = false, error = error.userMessage("Could not publish announcement."))
             }
         }
     }
@@ -101,7 +103,7 @@ class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseCl
                 }.decodeList<AnnouncementComment>()
                 mutableState.value = mutableState.value.copy(comments = comments)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not load comments.")
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not load comments."))
             }
         }
     }
@@ -116,7 +118,7 @@ class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseCl
                 loadComments(item)
                 refresh()
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not post comment.")
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not post comment."))
             }
         }
     }
@@ -129,7 +131,7 @@ class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseCl
                 })
                 refresh()
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not update pin.")
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not update pin."))
             }
         }
     }
@@ -140,7 +142,7 @@ class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseCl
                 val readers = supabase.postgrest.rpc("get_announcement_readership", buildJsonObject { put("target_id", item.id) }).decodeList<AnnouncementReader>()
                 mutableState.value = mutableState.value.copy(selectedId = item.id, readers = readers)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not load readership.")
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not load readership."))
             }
         }
     }

@@ -1,5 +1,7 @@
 package org.ekusa.ekusapp.feature.profile
 
+import org.ekusa.ekusapp.core.network.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -53,7 +55,7 @@ class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseC
                 val requests = supabase.postgrest.rpc("get_follow_requests").decodeList<MemberProfile>()
                 mutableState.value = ProfileEditorState(loading = false, profile = profile, followRequests = requests)
             } catch (error: Exception) {
-                mutableState.value = ProfileEditorState(loading = false, error = error.message ?: "Could not load your profile.")
+                mutableState.value = ProfileEditorState(loading = false, error = error.userMessage("Could not load your profile."))
             }
         }
     }
@@ -67,7 +69,7 @@ class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseC
                 )
                 mutableState.value = mutableState.value.copy(followRequests = mutableState.value.followRequests.filterNot { it.id == request.id })
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(error = error.message ?: "Could not respond to follow request.")
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not respond to follow request."))
             }
         }
     }
@@ -92,7 +94,7 @@ class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseC
                     profile = old.copy(fullName = fullName.trim(), username = cleanUsername, bio = bio.trim(), visibility = visibility),
                 )
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(saving = false, error = error.message ?: "Could not save profile.")
+                mutableState.value = mutableState.value.copy(saving = false, error = error.userMessage("Could not save profile."))
             }
         }
     }
