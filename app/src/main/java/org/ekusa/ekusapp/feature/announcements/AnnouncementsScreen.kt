@@ -26,6 +26,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.net.Uri
+import androidx.compose.foundation.layout.heightIn
+import org.ekusa.ekusapp.core.media.ImagePickerButton
+import org.ekusa.ekusapp.core.media.RemoteImage
 
 private val categories = listOf("general", "events", "important_notices", "welfare", "opportunities")
 
@@ -46,11 +50,12 @@ fun AnnouncementsScreen(
     var commentTarget by remember { mutableStateOf<Announcement?>(null) }
     var readerTarget by remember { mutableStateOf<Announcement?>(null) }
     var commentBody by remember { mutableStateOf("") }
+    var photo by remember { mutableStateOf<Uri?>(null) }
     val visibleAnnouncements = if (managementMode) state.announcements else state.announcements.filter { it.publishedAt != null }
 
     LaunchedEffect(state.info) {
         if (state.info == "Announcement submitted.") {
-            title = ""; body = ""; scheduled = ""; eventTime = ""; eventLocation = ""
+            title = ""; body = ""; scheduled = ""; eventTime = ""; eventLocation = ""; photo = null
         }
     }
 
@@ -75,6 +80,7 @@ fun AnnouncementsScreen(
                     Text("Publish announcement", style = MaterialTheme.typography.titleMedium)
                     OutlinedTextField(title, { title = it.take(150) }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(body, { body = it.take(12000) }, label = { Text("Announcement") }, minLines = 3, maxLines = 7, modifier = Modifier.fillMaxWidth())
+                    ImagePickerButton(photo, { photo = it }, enabled = !state.saving)
                     Text("Category", style = MaterialTheme.typography.labelLarge)
                     categories.chunked(3).forEach { row ->
                         Row {
@@ -89,7 +95,7 @@ fun AnnouncementsScreen(
                     OutlinedTextField(eventTime, { eventTime = it }, label = { Text("Event starts UTC (optional)") }, placeholder = { Text("2026-12-25T09:00:00Z") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(eventLocation, { eventLocation = it }, label = { Text("Event location (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Button(enabled = !state.saving && title.isNotBlank() && body.isNotBlank(), onClick = {
-                        viewModel.publish(title, body, selectedCategory, scheduled, eventTime, eventLocation)
+                        viewModel.publish(title, body, selectedCategory, scheduled, eventTime, eventLocation, photo)
                     }) {
                         if (state.saving) CircularProgressIndicator() else Text("Publish or schedule")
                     }
@@ -110,6 +116,7 @@ fun AnnouncementsScreen(
                     Text(announcement.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     if (announcement.publishedAt != null) Text(announcement.publishedAt.take(10), style = MaterialTheme.typography.bodySmall)
                     Text(announcement.body.take(260) + if (announcement.body.length > 260) "…" else "", style = MaterialTheme.typography.bodyMedium)
+                    state.imageLinks[announcement.id]?.let { RemoteImage(it, Modifier.fillMaxWidth().heightIn(max = 320.dp)) }
                     announcement.eventStartsAt?.let { Text("Event: ${it.take(16)}${announcement.eventLocation?.let { location -> " · $location" }.orEmpty()}", style = MaterialTheme.typography.bodySmall) }
                     Row {
                         TextButton(onClick = { viewModel.markRead(announcement); viewModel.loadComments(announcement); commentTarget = announcement; commentBody = "" }) {

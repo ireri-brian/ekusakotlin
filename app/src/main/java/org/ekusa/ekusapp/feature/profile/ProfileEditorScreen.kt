@@ -20,6 +20,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import org.ekusa.ekusapp.core.media.RemoteImage
+import org.ekusa.ekusapp.core.media.ImagePickerButton
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -36,6 +41,9 @@ fun ProfileEditorScreen(userId: String, viewModel: ProfileEditorViewModel = hilt
         Text("Member profile", style = MaterialTheme.typography.titleLarge)
         if (state.loading) CircularProgressIndicator()
         state.profile?.let {
+            it.avatarObjectKey?.let { key -> RemoteImage(key, Modifier.size(96.dp).clip(CircleShape), "Profile photo") }
+            ImagePickerButton(null, { uri -> if (uri != null) viewModel.updatePhoto(uri) }, enabled = !state.saving)
+            Text("JPEG, PNG or WebP · up to 4 MB", style = MaterialTheme.typography.bodySmall)
             if (state.followRequests.isNotEmpty()) {
                 Text("Follow requests", style = MaterialTheme.typography.titleMedium)
                 state.followRequests.forEach { request ->

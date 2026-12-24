@@ -67,6 +67,9 @@ import androidx.compose.ui.platform.LocalContext
 import org.ekusa.ekusapp.MainActivity
 import org.ekusa.ekusapp.BuildConfig
 import org.ekusa.ekusapp.core.design.EkusLoadingIndicator
+import org.ekusa.ekusapp.feature.status.PhotoStatusStrip
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 
 private data class Destination(val route: String, val label: String, val icon: ImageVector)
 
@@ -225,6 +228,7 @@ private fun MainNavigation(
                                     onAnnouncements = { navController.navigate("manage-announcements") },
                                     onAdministration = { navController.navigate("administration") },
                                 )
+                                PhotoStatusStrip()
                                 AnnouncementsScreen(
                                     onOpenNotifications = { navController.navigate("notifications") },
                                     viewModel = announcementViewModel,
@@ -329,12 +333,11 @@ private fun ConnectScreen() {
 
 @Composable
 private fun AccountScreen(userId: String, email: String, onSignOut: () -> Unit) {
-    Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Your account", style = androidx.compose.material3.MaterialTheme.typography.headlineMedium)
         Text(email, style = androidx.compose.material3.MaterialTheme.typography.bodyLarge)
         ProfileEditorScreen(userId)
         androidx.compose.material3.OutlinedButton(onClick = onSignOut) { Text("Sign out") }
-        Text("Profile photo upload is waiting on the secure R2 upload service.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
     }
 }
 

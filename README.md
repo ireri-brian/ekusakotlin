@@ -32,6 +32,20 @@ These are public client values. Never put a service-role key, R2 secret, or FCM 
 
 The app uses `org.ekusa.ekusapp://auth/callback` for Supabase email confirmation. In **Supabase Dashboard → Authentication → URL Configuration**, add this exact URL to **Redirect URLs**. The sign-up request redirects to the app after the confirmation link is verified. Install the rebuilt app on the device before testing; Android opens the app only when the installed app has the matching manifest deep-link filter.
 
+### R2 photo sharing
+
+Photo uploads support JPEG, PNG and WebP up to 4 MiB per image. Profiles, Connect posts, messages, announcements and 24 hour photo statuses use the `media-images` Supabase Edge Function. Images are stored in the configured R2 bucket and loaded through the function using the signed-in user's session.
+
+Link the Supabase CLI to your project, then apply migration 009 and deploy the function:
+
+```powershell
+npx supabase db push
+npx supabase secrets set --env-file .env.r2
+npx supabase functions deploy media-images
+```
+
+Create `.env.r2` locally with `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET_NAME`. The file is ignored by Git. Use credentials for the intended bucket. Supabase supplies the function's `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` at runtime. Rebuild the Android app after deploying. Expired statuses disappear from the app after 24 hours; uploaded objects currently remain in R2 until cleaned up separately.
+
 ## Database
 
 Install the Supabase CLI, link a development project or start the local stack, then apply migrations:

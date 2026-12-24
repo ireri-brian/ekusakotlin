@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.ekusa.ekusapp.core.media.MemberAvatar
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -62,6 +63,7 @@ fun MemberDirectoryScreen(viewModel: MemberDirectoryViewModel = hiltViewModel())
 private fun MemberRow(member: MemberProfile, blocked: Boolean, onFollow: () -> Unit, onBlock: () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MemberAvatar(member.id, member.fullName)
             Text(member.fullName, fontWeight = FontWeight.SemiBold)
             if (member.isVerified) Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         }

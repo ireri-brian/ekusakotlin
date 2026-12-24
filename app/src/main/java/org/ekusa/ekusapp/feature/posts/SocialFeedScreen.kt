@@ -25,6 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.heightIn
+import org.ekusa.ekusapp.core.media.RemoteImage
+import org.ekusa.ekusapp.core.media.MemberAvatar
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -58,6 +61,7 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
                 items(state.posts, key = FeedPost::id) { post ->
                     FeedPostCard(
                         post,
+                        imageKey = state.imageLinks[post.id],
                         onLike = { viewModel.toggleLike(post) },
                         onBookmark = { viewModel.toggleBookmark(post) },
                         onRepost = { viewModel.repost(post) },
@@ -165,6 +169,7 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
 @Composable
 private fun FeedPostCard(
     post: FeedPost,
+    imageKey: String?,
     onLike: () -> Unit,
     onBookmark: () -> Unit,
     onRepost: () -> Unit,
@@ -176,11 +181,13 @@ private fun FeedPostCard(
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MemberAvatar(post.authorId, post.fullName)
                 Text(post.fullName, fontWeight = FontWeight.SemiBold)
                 if (post.isVerified) Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             }
             Text("@${post.username} · ${post.createdAt.take(10)}", style = MaterialTheme.typography.bodySmall)
             Text(post.body, style = MaterialTheme.typography.bodyLarge)
+            imageKey?.let { RemoteImage(it, Modifier.fillMaxWidth().heightIn(max = 360.dp)) }
             if (post.moderationState != "visible") {
                 Text(
                     if (post.moderationState == "hidden") "This post is hidden while moderators review it." else "This post was removed by a moderator.",

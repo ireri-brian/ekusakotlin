@@ -20,11 +20,14 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.Instant
 import javax.inject.Inject
+import android.net.Uri
+import org.ekusa.ekusapp.core.media.ImageStore
 
 data class AnnouncementState(
     val loading: Boolean = true,
     val saving: Boolean = false,
     val announcements: List<Announcement> = emptyList(),
+    val imageLinks: Map<String, String> = emptyMap(),
     val permissions: AnnouncementPermissions = AnnouncementPermissions(false, false, false),
     val selectedId: String? = null,
     val comments: List<AnnouncementComment> = emptyList(),
@@ -34,7 +37,7 @@ data class AnnouncementState(
 )
 
 @HiltViewModel
-class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseClient) : ViewModel() {
+class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseClient, private val images: ImageStore) : ViewModel() {
     private val mutableState = MutableStateFlow(AnnouncementState())
     val state: StateFlow<AnnouncementState> = mutableState.asStateFlow()
 
@@ -46,14 +49,15 @@ class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseCl
             try {
                 val permissions = supabase.postgrest.rpc("get_announcement_permissions").decodeSingle<AnnouncementPermissions>()
                 val items = supabase.postgrest.rpc("get_announcements").decodeList<Announcement>()
-                mutableState.value = mutableState.value.copy(loading = false, permissions = permissions, announcements = items)
+                val links = images.links("announcement", items.map { it.id })
+                mutableState.value = mutableState.value.copy(loading = false, permissions = permissions, announcements = items, imageLinks = links)
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(loading = false, error = error.userMessage("Could not load announcements."))
             }
         }
     }
 
-    fun publish(title: String, body: String, category: String, scheduledText: String, eventText: String, location: String) {
+    fun publish(title: String, body: String, category: String, scheduledText: String, eventText: String, location: String, photo: Uri? = null) {
         val schedule = parseInstant(scheduledText)
         val event = parseInstant(eventText)
         if (title.trim().length !in 3..150 || body.trim().isEmpty() || body.length > 12000 || (scheduledText.isNotBlank() && schedule == null) || (eventText.isNotBlank() && event == null)) {
@@ -63,13 +67,15 @@ class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseCl
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(saving = true, error = null, info = null)
             try {
-                supabase.postgrest.rpc("create_announcement", buildJsonObject {
+                val key = photo?.let { images.upload(it) }
+                supabase.postgrest.rpc(if (key == null) "create_announcement" else "create_image_announcement", buildJsonObject {
                     put("announcement_title", title.trim())
                     put("announcement_body", body.trim())
                     put("category_code", category)
                     if (schedule == null) put("schedule_time", JsonNull) else put("schedule_time", schedule)
                     if (event == null) put("event_time", JsonNull) else put("event_time", event)
                     put("location_text", location.trim())
+                    if (key != null) put("image_key", key)
                 })
                 mutableState.value = mutableState.value.copy(saving = false, info = "Announcement submitted.")
                 refresh()

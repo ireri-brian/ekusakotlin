@@ -19,6 +19,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import javax.inject.Inject
 import org.ekusa.ekusapp.feature.membership.MemberProfile
+import org.ekusa.ekusapp.core.media.ImageStore
+import android.net.Uri
 
 data class ProfileEditorState(
     val loading: Boolean = true,
@@ -38,10 +40,24 @@ private data class ProfileChanges(
 )
 
 @HiltViewModel
-class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseClient) : ViewModel() {
+class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseClient, private val images: ImageStore) : ViewModel() {
     private val mutableState = MutableStateFlow(ProfileEditorState())
     val state: StateFlow<ProfileEditorState> = mutableState.asStateFlow()
     private var memberId: String? = null
+
+    fun updatePhoto(uri: Uri) {
+        val id = memberId ?: return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(saving = true, error = null, saved = false)
+            try {
+                val key = images.upload(uri)
+                supabase.from("profiles").update(buildJsonObject { put("avatar_object_key", key) }) { filter { eq("id", id) } }
+                mutableState.value = mutableState.value.copy(saving = false, saved = true, profile = mutableState.value.profile?.copy(avatarObjectKey = key))
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(saving = false, error = error.userMessage("Could not update your photo."))
+            }
+        }
+    }
 
     fun load(id: String) {
         if (id.isBlank() || (memberId == id && mutableState.value.profile != null)) return

@@ -21,6 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.net.Uri
+import org.ekusa.ekusapp.core.media.ImagePickerButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 
 @Composable
 fun CreatePostScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
@@ -28,10 +33,14 @@ fun CreatePostScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
     var body by remember { mutableStateOf("") }
     var visibility by remember { mutableStateOf("public") }
     var comments by remember { mutableStateOf("everyone") }
-    Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    var photo by remember { mutableStateOf<Uri?>(null) }
+    LaunchedEffect(state.info) { if (state.info == "Post shared.") { body = ""; photo = null } }
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Create a post", style = MaterialTheme.typography.headlineSmall)
         Text("Share a thought with the EKUSA community.", style = MaterialTheme.typography.bodyMedium)
         OutlinedTextField(body, { body = it.take(2200) }, label = { Text("What’s happening?") }, minLines = 5, maxLines = 10, modifier = Modifier.fillMaxWidth())
+        ImagePickerButton(photo, { photo = it }, enabled = !state.saving)
+        Text("JPEG, PNG or WebP · up to 4 MB", style = MaterialTheme.typography.bodySmall)
         Text("Audience", style = MaterialTheme.typography.titleSmall)
         Row {
             TextButton(onClick = { visibility = "public" }) { Text(if (visibility == "public") "✓ Everyone" else "Everyone") }
@@ -45,9 +54,8 @@ fun CreatePostScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
         }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         state.info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-        Button(enabled = !state.saving && body.isNotBlank(), onClick = { viewModel.createPost(body, visibility, comments); body = "" }) {
+        Button(enabled = !state.saving && (body.isNotBlank() || photo != null), onClick = { viewModel.createPost(body, visibility, comments, photo) }) {
             if (state.saving) CircularProgressIndicator() else Text("Share post")
         }
-        Text("Text posts are available now. Photo/video posts and stories will use the secure R2 media flow.", style = MaterialTheme.typography.bodySmall)
     }
 }

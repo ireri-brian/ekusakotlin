@@ -19,6 +19,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import javax.inject.Inject
+import android.net.Uri
+import org.ekusa.ekusapp.core.media.ImageStore
 
 data class SocialFeedState(
     val loading: Boolean = true,
@@ -26,6 +28,7 @@ data class SocialFeedState(
     val hasMore: Boolean = true,
     val saving: Boolean = false,
     val posts: List<FeedPost> = emptyList(),
+    val imageLinks: Map<String, String> = emptyMap(),
     val comments: List<PostComment> = emptyList(),
     val myAppeals: List<MemberAppeal> = emptyList(),
     val loadingComments: Boolean = false,
@@ -43,7 +46,7 @@ private data class BookmarkRow(@SerialName("post_id") val postId: String, @Seria
 private data class RepostRow(@SerialName("post_id") val postId: String, @SerialName("member_id") val memberId: String)
 
 @HiltViewModel
-class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClient) : ViewModel() {
+class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClient, private val images: ImageStore) : ViewModel() {
     private val mutableState = MutableStateFlow(SocialFeedState())
     val state: StateFlow<SocialFeedState> = mutableState.asStateFlow()
     private var userId: String? = null
@@ -56,7 +59,8 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
             try {
                 userId = supabase.auth.currentSessionOrNull()?.user?.id
                 val posts = supabase.postgrest.rpc("get_social_feed").decodeList<FeedPost>()
-                mutableState.value = mutableState.value.copy(loading = false, loadingMore = false, hasMore = posts.size == 25, posts = posts, info = infoMessage)
+                val links = images.links("post", posts.map { it.id })
+                mutableState.value = mutableState.value.copy(loading = false, loadingMore = false, hasMore = posts.size == 25, posts = posts, imageLinks = links, info = infoMessage)
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(loading = false, error = error.userMessage("Could not load the feed."))
             }
@@ -75,10 +79,12 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
                     buildJsonObject { put("before_time", last.createdAt); put("before_id", last.id); put("page_size", 25) },
                 ).decodeList<FeedPost>()
                 val existing = mutableState.value.posts.mapTo(HashSet(), FeedPost::id)
+                val links = images.links("post", next.map { it.id })
                 mutableState.value = mutableState.value.copy(
                     loadingMore = false,
                     hasMore = next.size == 25,
                     posts = mutableState.value.posts + next.filterNot { it.id in existing },
+                    imageLinks = mutableState.value.imageLinks + links,
                 )
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(loadingMore = false, error = error.userMessage("Could not load more posts."))
@@ -86,9 +92,9 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
         }
     }
 
-    fun createPost(body: String, visibility: String, commentPolicy: String) {
+    fun createPost(body: String, visibility: String, commentPolicy: String, photo: Uri? = null) {
         val author = userId ?: supabase.auth.currentSessionOrNull()?.user?.id
-        val cleanBody = body.trim()
+        val cleanBody = body.trim().ifEmpty { if (photo != null) "Photo" else "" }
         if (author == null || cleanBody.isEmpty() || cleanBody.length > 2200) {
             mutableState.value = mutableState.value.copy(error = "Post text must be between 1 and 2,200 characters.")
             return
@@ -96,9 +102,13 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(saving = true, error = null, info = null)
             try {
-                supabase.from("posts").insert(NewPost(author, cleanBody, visibility, commentPolicy))
+                val key = photo?.let { images.upload(it) }
+                supabase.from("posts").insert(buildJsonObject {
+                    put("author_id", author); put("body", cleanBody); put("visibility", visibility); put("comment_policy", commentPolicy)
+                    if (key != null) put("image_object_key", key)
+                })
                 mutableState.value = mutableState.value.copy(saving = false, info = "Post shared.")
-                refresh()
+                refresh("Post shared.")
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(saving = false, error = error.userMessage("Could not share this post."))
             }
