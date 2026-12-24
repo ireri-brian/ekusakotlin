@@ -100,12 +100,7 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
             item { Box(Modifier.padding(16.dp)) { org.ekusa.ekusapp.core.design.FeedSkeleton() } }
         } else if (state.posts.isEmpty()) {
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-                    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Your feed starts here", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                        Text("Follow members or share a post to bring the community into your feed.", color = MaterialTheme.colorScheme.onSecondaryContainer)
-                    }
-                }
+                org.ekusa.ekusapp.core.design.CommunityEmptyState("Your feed starts here", "Follow members or share a post to get started.")
             }
         } else {
             items(state.posts, key = FeedPost::id) { post ->
@@ -258,6 +253,9 @@ private fun FeedPostCard(
         haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
         onLike()
     }
+    val photoTint = org.ekusa.ekusapp.core.design.PhotoTint(imageKeys.firstOrNull(), MaterialTheme.colorScheme.surfaceVariant)
+    var galleryOpen by remember { mutableStateOf(false) }
+    val compact = org.ekusa.ekusapp.core.design.ThemePreference.compactFeed
     var menuOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
@@ -288,6 +286,7 @@ private fun FeedPostCard(
         } else {
             if (imageKeys.isNotEmpty()) {
                 val pager = rememberPagerState(pageCount = { imageKeys.size })
+                if (galleryOpen) org.ekusa.ekusapp.core.design.ImmersiveGallery(imageKeys, pager.currentPage) { galleryOpen = false }
                 val burst = remember { Animatable(0f) }
                 var taps by remember { mutableIntStateOf(0) }
                 val liked by rememberUpdatedState(post.viewerLiked)
@@ -299,15 +298,15 @@ private fun FeedPostCard(
                         burst.animateTo(0f, androidx.compose.animation.core.tween(450))
                     }
                 }
-                Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)
+                Box(Modifier.fillMaxWidth().background(photoTint.copy(alpha = .18f))
                     .pointerInput(Unit) {
-                        detectTapGestures(onDoubleTap = {
+                        detectTapGestures(onTap = { galleryOpen = true }, onDoubleTap = {
                             taps++
                             if (!liked) like()
                         })
                     }, contentAlignment = Alignment.Center) {
-                    HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 500.dp)) { page ->
-                        RemoteImage(imageKeys[page], Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 500.dp),
+                    HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 120.dp else 180.dp, max = if (compact) 180.dp else 500.dp)) { page ->
+                        RemoteImage(imageKeys[page], Modifier.fillMaxWidth().heightIn(min = if (compact) 120.dp else 180.dp, max = if (compact) 180.dp else 500.dp),
                             contentScale = ContentScale.Fit, publicCache = post.visibility == "public", showStatus = true)
                     }
                     if (imageKeys.size > 1) Text("${pager.currentPage + 1}/${imageKeys.size}",

@@ -116,7 +116,7 @@ fun NotificationsScreen(onBack: () -> Unit, viewModel: NotificationViewModel = h
         }
         if (state.cached) Text("Showing saved notifications", color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (state.loading && state.notifications.isEmpty()) org.ekusa.ekusapp.core.design.CommunitySkeleton()
-        else if (state.notifications.isEmpty()) Text("You’re all caught up.", modifier = Modifier.padding(vertical = 8.dp))
+        else if (state.notifications.isEmpty()) org.ekusa.ekusapp.core.design.CommunityEmptyState("You’re all caught up", "New activity will appear here.")
         state.notifications.groupBy { it.createdAt.take(10) }.forEach { (date, entries) ->
           Text(date, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
           entries.groupBy { item -> if (item.resourceId != null) "${item.kind}:${item.resourceType}:${item.resourceId}" else item.id }

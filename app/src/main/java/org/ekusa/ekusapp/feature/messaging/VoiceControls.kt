@@ -7,12 +7,15 @@ import android.media.MediaRecorder
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -24,6 +27,7 @@ fun VoiceComposer(enabled: Boolean, onActiveChanged: (Boolean) -> Unit, onSend: 
     var recordingFile by remember { mutableStateOf<File?>(null) }
     var ready by remember { mutableStateOf<File?>(null) }
     var seconds by remember { mutableIntStateOf(0) }
+    val levels = remember { mutableStateListOf<Float>() }
     var error by remember { mutableStateOf<String?>(null) }
 
     fun start() {
@@ -43,6 +47,7 @@ fun VoiceComposer(enabled: Boolean, onActiveChanged: (Boolean) -> Unit, onSend: 
             recordingFile = file
             recorder = next
             seconds = 0
+            levels.clear()
         } catch (_: Exception) {
             next.release()
             file.delete()
@@ -64,7 +69,15 @@ fun VoiceComposer(enabled: Boolean, onActiveChanged: (Boolean) -> Unit, onSend: 
     }
     LaunchedEffect(recorder) {
         if (recorder != null) {
-            while (seconds < 60) { delay(1000); seconds++ }
+            var ticks = 0
+            while (ticks < 600) {
+                delay(100)
+                val amplitude = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
+                levels.add((amplitude / 32767f).coerceIn(0f, 1f))
+                if (levels.size > 24) levels.removeAt(0)
+                ticks++
+                seconds = ticks / 10
+            }
             stop()
         }
     }
@@ -87,7 +100,17 @@ fun VoiceComposer(enabled: Boolean, onActiveChanged: (Boolean) -> Unit, onSend: 
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         when {
             recorder != null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Recording · ${seconds}s", Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
+                Column(Modifier.weight(1f)) {
+                    Text("Recording · ${seconds}s", color = MaterialTheme.colorScheme.error)
+                    val color = MaterialTheme.colorScheme.error
+                    Canvas(Modifier.fillMaxWidth().height(22.dp)) {
+                        repeat(24) { index ->
+                            val x = size.width * (index + .5f) / 24
+                            val h = size.height * (.15f + .85f * (levels.getOrNull(index) ?: 0f))
+                            drawLine(color, Offset(x, (size.height-h)/2), Offset(x, (size.height+h)/2), 3.dp.toPx())
+                        }
+                    }
+                }
                 TextButton(onClick = { stop(); ready?.delete(); ready = null }) { Text("Cancel") }
                 Button(onClick = ::stop) { Text("Stop") }
             }

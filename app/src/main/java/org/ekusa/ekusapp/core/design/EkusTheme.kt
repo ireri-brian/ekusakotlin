@@ -33,6 +33,12 @@ object ThemePreference {
         private set
     var wallpaper by mutableStateOf("Plain")
         private set
+    var compactFeed by mutableStateOf(false)
+        private set
+    fun feedLayout(context: Context, compact: Boolean) {
+        compactFeed = compact
+        context.getSharedPreferences("appearance", 0).edit().putBoolean("compact_feed", compact).apply()
+    }
     var reducedMotion by mutableStateOf(false)
         private set
     var highContrast by mutableStateOf(false)
@@ -46,6 +52,7 @@ object ThemePreference {
         mode = prefs.getString("mode", "System") ?: "System"
         accent = prefs.getString("accent", "Blue") ?: "Blue"
         wallpaper = prefs.getString("wallpaper", "Plain") ?: "Plain"
+        compactFeed = prefs.getBoolean("compact_feed", false)
         reducedMotion = prefs.getBoolean("reduced_motion", false)
         highContrast = prefs.getBoolean("high_contrast", false)
         textScale = prefs.getFloat("text_scale", 1f).coerceIn(1f, 1.5f)
@@ -149,14 +156,19 @@ fun EkusTheme(content: @Composable () -> Unit) {
                 else androidx.compose.ui.graphics.lerp(accent, Color.White, .88f),
             onPrimaryContainer = if (darkTheme) Color.White else androidx.compose.ui.graphics.lerp(accent, Color.Black, .65f),
         )
-    val accessibleColors = if (ThemePreference.highContrast) colors.copy(
+    val layeredColors = colors.copy(
+        surfaceContainer = if (darkTheme) Color(0xFF24252E) else Color(0xFFF0F2FA),
+        surfaceContainerHigh = if (darkTheme) Color(0xFF30313B) else Color(0xFFE9ECF5),
+        surfaceContainerLow = if (darkTheme) Color(0xFF191A21) else Color(0xFFF8F9FF),
+    )
+    val accessibleColors = if (ThemePreference.highContrast) layeredColors.copy(
         background = if (darkTheme) Color.Black else Color.White,
         surface = if (darkTheme) Color.Black else Color.White,
         onBackground = if (darkTheme) Color.White else Color.Black,
         onSurface = if (darkTheme) Color.White else Color.Black,
         onSurfaceVariant = if (darkTheme) Color.White else Color.Black,
         outline = if (darkTheme) Color.White else Color.Black,
-    ) else colors
+    ) else layeredColors
     val density = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * ThemePreference.textScale)

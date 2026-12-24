@@ -67,6 +67,11 @@ internal fun ChatPhotoPreview(
     onSend: (() -> Unit)? = null,
     onClose: () -> Unit,
 ) {
+    if (onSend == null && key != null) {
+        val photos = gallery.ifEmpty { listOf(key) }
+        org.ekusa.ekusapp.core.design.ImmersiveGallery(photos, photos.indexOf(key).coerceAtLeast(0), onClose)
+        return
+    }
     var selected by remember(key, gallery) { mutableIntStateOf(gallery.indexOf(key).coerceAtLeast(0)) }
     val current = gallery.getOrNull(selected) ?: key
     Dialog(onDismissRequest = { if (!sending) onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {

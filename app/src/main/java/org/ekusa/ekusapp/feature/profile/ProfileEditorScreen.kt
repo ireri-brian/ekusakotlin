@@ -24,7 +24,7 @@ import org.ekusa.ekusapp.core.media.ProfilePhotoCrop
 import org.ekusa.ekusapp.core.media.RemoteImage
 
 @Composable
-fun ProfileEditorScreen(userId: String, settings: Boolean = false, viewModel: ProfileEditorViewModel = hiltViewModel()) {
+fun ProfileEditorScreen(userId: String, settings: Boolean = false, collapsed: Boolean = false, viewModel: ProfileEditorViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf(false) }
     var savingEdits by remember { mutableStateOf(false) }
@@ -66,13 +66,14 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, viewModel: Pr
                 Button(enabled = !state.saving, onClick = { savingEdits = true; viewModel.save(name, username, bio, profile.visibility) }, modifier = Modifier.fillMaxWidth()) { Text("Save profile") }
                 TextButton(onClick = { editing = false }) { Text("Done") }
             } else {
+                val headerTint = org.ekusa.ekusapp.core.design.PhotoTint(profile.avatarObjectKey, MaterialTheme.colorScheme.primary)
                 Column(
                     Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(20.dp))
-                        .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary,
+                    Box(Modifier.fillMaxWidth().height(if (collapsed) 32.dp else 88.dp).clip(RoundedCornerShape(20.dp))
+                        .background(Brush.horizontalGradient(listOf(headerTint,
                             MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.tertiary))),
                         contentAlignment = Alignment.CenterEnd) {
                         Text("EKUSA", Modifier.padding(end = 16.dp), color = androidx.compose.ui.graphics.Color.White.copy(alpha = .8f),
@@ -95,8 +96,9 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, viewModel: Pr
                 state.stats?.let { stats ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         listOf(stats.posts to "Posts", stats.followers to "Followers", stats.following to "Following").forEach { (count, label) ->
+                            val animatedCount by androidx.compose.animation.core.animateIntAsState(count.toInt(), label = "Profile count")
                             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(count.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Text(animatedCount.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                                 Text(label, style = MaterialTheme.typography.labelMedium)
                             }
                         }
@@ -131,11 +133,32 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, viewModel: Pr
                     }
                 }
                 selectedPost?.let { post ->
-                    AlertDialog(onDismissRequest = { selectedPost = null }, title = { Text("Your post") },
-                        text = { Column { state.postImages[post.id]?.let { RemoteImage(it, Modifier.fillMaxWidth()) }; Text(post.body) } },
-                        confirmButton = { TextButton(onClick = { viewModel.toggleHighlight(post.id); selectedPost = null }) {
-                            Text(if (post.id in state.highlights) "Remove highlight" else "Add highlight")
-                        } }, dismissButton = { TextButton(onClick = { selectedPost = null }) { Text("Close") } })
+                    androidx.compose.ui.window.Dialog(onDismissRequest = { selectedPost = null },
+                        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+                        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            TextButton(onClick = { selectedPost = null }) { Text("Back to profile") }
+                            Text("Your post", style = MaterialTheme.typography.headlineSmall)
+                            val index = state.posts.indexOfFirst { it.id == post.id }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                TextButton(enabled = index > 0, onClick = { selectedPost = state.posts[index - 1] }) { Text("Previous") }
+                                Text("${index + 1} / ${state.posts.size}", Modifier.padding(12.dp))
+                                TextButton(enabled = index >= 0 && index < state.posts.lastIndex,
+                                    onClick = { selectedPost = state.posts[index + 1] }) { Text("Next") }
+                            }
+                            state.postImages[post.id]?.let { image ->
+                                var zoomed by remember { mutableStateOf(false) }
+                                Box(Modifier.fillMaxWidth().weight(1f).clickable { zoomed = true }) {
+                                    RemoteImage(image, Modifier.fillMaxSize(), "Post photo", showStatus = true)
+                                }
+                                if (zoomed) org.ekusa.ekusapp.core.design.ImmersiveGallery(listOf(image)) { zoomed = false }
+                            }
+                            Text(post.body, Modifier.weight(1f, fill = false))
+                            Button(onClick = { viewModel.toggleHighlight(post.id); selectedPost = null }) {
+                                Text(if (post.id in state.highlights) "Remove highlight" else "Add highlight")
+                            }
+                        }
+                    }
                 }
                 if (state.followRequests.isNotEmpty()) {
                     Text("Follow requests", style = MaterialTheme.typography.titleLarge)

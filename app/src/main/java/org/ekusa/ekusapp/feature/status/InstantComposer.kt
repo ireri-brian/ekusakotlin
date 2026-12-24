@@ -86,6 +86,7 @@ fun InstantComposer(
                     val prepared = prepareCameraPhoto(context, Uri.parse(output))
                     discardCamera(selected)
                     selected = prepared.toString()
+                    editing = true
                     shared = false
                 } catch (error: Exception) {
                     cameraError = "Could not prepare the camera photo. Try choosing a photo."
@@ -100,6 +101,7 @@ fun InstantComposer(
         if (uri != null) {
             discardCamera(selected)
             selected = uri.toString()
+            editing = true
             shared = false
         }
     }
@@ -173,7 +175,7 @@ fun InstantComposer(
         }
     }
     if (editing) FullScreenPhotoEditor(
-        initial = selected?.let(Uri::parse),
+        initial = selected?.let(Uri::parse), storyMode = true,
         onDone = { discardCamera(selected); selected = it.toString(); editing = false },
         onClose = { editing = false },
     )

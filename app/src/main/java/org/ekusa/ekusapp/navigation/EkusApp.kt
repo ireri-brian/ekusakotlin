@@ -1,5 +1,7 @@
 package org.ekusa.ekusapp.navigation
 
+import kotlinx.coroutines.launch
+
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -91,6 +93,7 @@ import org.ekusa.ekusapp.MainActivity
 import org.ekusa.ekusapp.BuildConfig
 import org.ekusa.ekusapp.core.design.EkusLoadingIndicator
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.pager.rememberPagerState
 
 private data class Destination(val route: String, val label: String, val icon: ImageVector)
 
@@ -206,20 +209,25 @@ private fun MainNavigation(
                             .background(androidx.compose.ui.graphics.Brush.linearGradient(
                                 org.ekusa.ekusapp.core.design.EkusBrandColors.loginGradient))
                             .semantics { contentDescription = "Create" }, contentAlignment = Alignment.Center) {
-                            org.ekusa.ekusapp.core.design.CreateSpark(Modifier.size(34.dp), androidx.compose.ui.graphics.Color.White, active = true)
+                            androidx.compose.animation.AnimatedContent(targetState = createMenu, label = "Create button") { open ->
+                                if (open) Text("×", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.headlineMedium)
+                                else org.ekusa.ekusapp.core.design.CreateSpark(Modifier.size(34.dp), androidx.compose.ui.graphics.Color.White, active = true)
+                            }
                         }
                     }
-                    DropdownMenu(expanded = createMenu, onDismissRequest = { createMenu = false }) {
-                        DropdownMenuItem(text = { Text("Community post") }, onClick = { createMenu = false; navController.navigate("compose-post") })
-                        DropdownMenuItem(text = { Text("Instant story") }, onClick = { createMenu = false; navController.navigate("compose-instant") })
-                    }
+                    if (createMenu) org.ekusa.ekusapp.core.design.CreationSheet(
+                        onClose = { createMenu = false },
+                        onPost = { createMenu = false; navController.navigate("compose-post") },
+                        onStory = { createMenu = false; navController.navigate("compose-instant") },
+                    )
                 }
             }
         },
         bottomBar = {
             if (currentRoute != "messages" || !chatOpen) NavigationBar(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(28.dp)),
-                containerColor = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(30.dp)).background(MaterialTheme.colorScheme.surface.copy(alpha = .94f)),
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .90f),
             ) {
                 destinations.filter { it.route != "create" }.forEach { destination ->
                     NavigationBarItem(
@@ -284,8 +292,10 @@ private fun MainNavigation(
                 }
             }
             NavHost(navController = navController, startDestination = "home", modifier = Modifier.weight(1f),
-                enterTransition = { if (ThemePreference.reducedMotion) androidx.compose.animation.EnterTransition.None else fadeIn() },
-                exitTransition = { if (ThemePreference.reducedMotion) androidx.compose.animation.ExitTransition.None else fadeOut() },
+                enterTransition = { if (ThemePreference.reducedMotion) androidx.compose.animation.EnterTransition.None else
+                    fadeIn() + androidx.compose.animation.slideInHorizontally { it / 14 } },
+                exitTransition = { if (ThemePreference.reducedMotion) androidx.compose.animation.ExitTransition.None else
+                    fadeOut() + androidx.compose.animation.slideOutHorizontally { -it / 14 } },
                 popEnterTransition = { if (ThemePreference.reducedMotion) androidx.compose.animation.EnterTransition.None else fadeIn() },
                 popExitTransition = { if (ThemePreference.reducedMotion) androidx.compose.animation.ExitTransition.None else fadeOut() }) {
                 destinations.forEach { destination ->
@@ -422,25 +432,30 @@ private fun hasValidatedNetwork(connectivityManager: ConnectivityManager): Boole
 
 @Composable
 private fun ConnectScreen() {
-    var showDirectory by rememberSaveable { mutableStateOf(false) }
+    val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 2 })
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            androidx.compose.material3.FilterChip(selected = !showDirectory, onClick = { showDirectory = false }, label = { Text("Feed") })
-            androidx.compose.material3.FilterChip(selected = showDirectory, onClick = { showDirectory = true }, label = { Text("Members") })
+        Row(modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Feed", "Members").forEachIndexed { index, label ->
+                androidx.compose.material3.FilterChip(selected = pager.currentPage == index,
+                    onClick = { scope.launch { pager.animateScrollToPage(index) } }, label = { Text(label) })
+            }
         }
-        if (showDirectory) MemberDirectoryScreen() else SocialFeedScreen()
+        androidx.compose.foundation.pager.HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
+            if (page == 0) SocialFeedScreen() else MemberDirectoryScreen()
+        }
     }
 }
+
 
 @Composable
 private fun AccountScreen(userId: String, email: String, onSignOut: () -> Unit, onInterests: () -> Unit) {
     var settings by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val profileScroll = rememberScrollState()
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(profileScroll).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             if (settings) {
                 androidx.compose.material3.TextButton(onClick = { settings = false }) { Text("Back") }
@@ -482,6 +497,14 @@ private fun AccountScreen(userId: String, email: String, onSignOut: () -> Unit, 
                                 onClick = { ThemePreference.appearance(context, newWallpaper = wallpaper) }, label = { Text(wallpaper) })
                         }
                     }
+                    org.ekusa.ekusapp.core.design.LauncherAppearance.Settings()
+                    Text("Feed layout")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(false, true).forEach { compact ->
+                            androidx.compose.material3.FilterChip(selected = ThemePreference.compactFeed == compact,
+                                onClick = { ThemePreference.feedLayout(context, compact) }, label = { Text(if (compact) "Compact" else "Photos") })
+                        }
+                    }
                     Text("Accessibility", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Reduce motion")
@@ -501,7 +524,7 @@ private fun AccountScreen(userId: String, email: String, onSignOut: () -> Unit, 
                 }
             }
         }
-        ProfileEditorScreen(userId, settings = settings)
+        ProfileEditorScreen(userId, settings = settings, collapsed = profileScroll.value > 120)
     }
     if (confirmLogout) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmLogout = false },

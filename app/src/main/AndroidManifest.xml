@@ -33,15 +33,32 @@
             android:exported="true"
             android:launchMode="singleTop">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="org.ekusa.ekusapp" android:host="auth" android:pathPrefix="/callback" />
             </intent-filter>
         </activity>
+        <activity-alias android:name=".DefaultLauncher" android:targetActivity=".MainActivity"
+            android:enabled="true" android:exported="true" android:icon="@drawable/ekusa_launcher" android:label="EKUSApp">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".DarkLauncher" android:targetActivity=".MainActivity"
+            android:enabled="false" android:exported="true" android:icon="@drawable/ekusa_launcher_dark" android:label="EKUSApp">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".GradientLauncher" android:targetActivity=".MainActivity"
+            android:enabled="false" android:exported="true" android:icon="@drawable/ekusa_launcher_gradient" android:label="EKUSApp">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
     </application>
 </manifest>

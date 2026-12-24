@@ -99,11 +99,13 @@ private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
         while (true) { delay(20_000); viewModel.refreshInbox(silent = true) }
     }
     Box(Modifier.fillMaxSize()) {
+        val inboxList = rememberLazyListState()
+        val collapsed = inboxList.firstVisibleItemIndex > 0
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Messages", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text(if (state.cached) "Saved conversations · offline or refreshing" else "Your conversations", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!collapsed) Text(if (state.cached) "Saved conversations · offline or refreshing" else "Your conversations", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) search = "" }) {
                     Icon(Icons.Outlined.Search, "Search conversations", tint = MaterialTheme.colorScheme.primary)
@@ -127,10 +129,11 @@ private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
             }
             if (!state.loading && filtered.isEmpty()) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Text(if (search.isBlank()) "Start a conversation with a member." else "No conversations found.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    org.ekusa.ekusapp.core.design.CommunityEmptyState(
+                        if (search.isBlank()) "Start a conversation" else "No conversations found",
+                        if (search.isBlank()) "Find a member to say hello." else "Try another search.")
                 }
-            } else LazyColumn(contentPadding = PaddingValues(bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            } else LazyColumn(state = inboxList, contentPadding = PaddingValues(bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(filtered, key = { it.id }) { item ->
                     val name = if (item.kind == "group") item.title ?: "Group" else item.otherName.ifBlank { "Member" }
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
@@ -254,6 +257,7 @@ private val chatTones = listOf(
     ChatTone("Rose", Color(0xFFB83767)), ChatTone("Forest", Color(0xFF19765A)),
     ChatTone("Amber", Color(0xFF965613)),
 )
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Conversation(state: MessagingState, item: ConversationSummary?, viewModel: MessagingViewModel) {
     val conversationId = state.activeConversationId ?: return
@@ -427,7 +431,8 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
                     modifier = Modifier.clip(CircleShape).background(tone.color.copy(alpha = 0.12f))) {
                     Icon(Icons.Outlined.CameraAlt, "Add photo", tint = tone.color)
                 }
-                DropdownMenu(mediaMenu, { mediaMenu = false }) {
+                if (mediaMenu) ModalBottomSheet(onDismissRequest = { mediaMenu = false }) {
+                    Text("Attachments", Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge)
                     DropdownMenuItem(text = { Text("Take photo") }, leadingIcon = { Icon(Icons.Outlined.CameraAlt, null) }, onClick = {
                         mediaMenu = false; mediaError = null
                         try {
@@ -616,15 +621,37 @@ private fun ChatBubble(
                     }
                 }
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (message.deletedAt == null) {
-                    DropdownMenuItem(text = { Text("Reply") }, onClick = { menu = false; onReply() })
-                    listOf("like", "love", "laugh", "sad", "wow").forEach { reaction ->
-                        DropdownMenuItem(text = { Text(reactionEmoji(reaction)) }, onClick = { menu = false; onReact(reaction) })
+            if (menu) androidx.compose.ui.window.Dialog(onDismissRequest = { menu = false }) {
+                val view = androidx.compose.ui.platform.LocalView.current
+                androidx.compose.runtime.SideEffect {
+                    if (android.os.Build.VERSION.SDK_INT >= 31) {
+                        val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+                        window?.let { dialogWindow ->
+                            dialogWindow.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                            val attributes = dialogWindow.attributes
+                            attributes.blurBehindRadius = 24
+                            dialogWindow.attributes = attributes
+                        }
                     }
                 }
-                DropdownMenuItem(text = { Text("See more") }, onClick = { menu = false; details = true })
-                if (mine && message.deletedAt == null) DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
+                Surface(shape = RoundedCornerShape(24.dp), tonalElevation = 6.dp) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (message.deletedAt == null) {
+                            Text("React", Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.labelMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                listOf("like", "love", "laugh", "sad", "wow").forEach { reaction ->
+                                    TextButton(onClick = { menu = false; onReact(reaction) }) {
+                                        Text(reactionEmoji(reaction), style = MaterialTheme.typography.titleLarge)
+                                    }
+                                }
+                            }
+                            TextButton(onClick = { menu = false; onReply() }) { Text("Reply") }
+                        }
+                        TextButton(onClick = { menu = false; details = true }) { Text("See more") }
+                        if (mine && message.deletedAt == null) TextButton(onClick = { menu = false; onDelete() }) { Text("Delete") }
+                        TextButton(onClick = { menu = false }) { Text("Close") }
+                    }
+                }
             }
         }
     }
