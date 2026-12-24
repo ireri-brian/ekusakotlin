@@ -333,12 +333,35 @@ private fun ConnectScreen() {
 
 @Composable
 private fun AccountScreen(userId: String, email: String, onSignOut: () -> Unit) {
-    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Your account", style = androidx.compose.material3.MaterialTheme.typography.headlineMedium)
-        Text(email, style = androidx.compose.material3.MaterialTheme.typography.bodyLarge)
-        ProfileEditorScreen(userId)
-        androidx.compose.material3.OutlinedButton(onClick = onSignOut) { Text("Sign out") }
+    var settings by rememberSaveable { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var confirmLogout by remember { mutableStateOf(false) }
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            if (settings) {
+                androidx.compose.material3.TextButton(onClick = { settings = false }) { Text("Back") }
+                Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            } else {
+                Text("Profile", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                androidx.compose.foundation.layout.Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.Menu, contentDescription = "Profile menu") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Settings") }, onClick = { menu = false; settings = true })
+                        DropdownMenuItem(text = { Text("Log out") }, onClick = { menu = false; confirmLogout = true })
+                    }
+                }
+            }
+        }
+        if (settings) Text(email, style = MaterialTheme.typography.bodyMedium)
+        ProfileEditorScreen(userId, settings = settings)
     }
+    if (confirmLogout) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmLogout = false },
+        title = { Text("Log out of EKUSApp?") },
+        text = { Text("You will need to sign in again on this device.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmLogout = false; onSignOut() }) { Text("Log out") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmLogout = false }) { Text("Cancel") } },
+    )
 }
 
 @Composable

@@ -50,7 +50,13 @@ class AuthViewModel @Inject constructor(
                     is SessionStatus.Authenticated -> AuthUiState(loading = false, signedIn = true, userId = status.session.user?.id, email = status.session.user?.email.orEmpty())
                     is SessionStatus.NotAuthenticated -> mutableState.value.copy(loading = false, signedIn = false)
                     is SessionStatus.Initializing -> mutableState.value.copy(loading = true)
-                    is SessionStatus.RefreshFailure -> mutableState.value.copy(loading = false, signedIn = false, error = "Session expired. Please sign in again.")
+                    is SessionStatus.RefreshFailure -> {
+                        if (mutableState.value.signedIn && !hasInternetConnection(context)) {
+                            mutableState.value.copy(loading = false, info = CONNECT_TO_INTERNET)
+                        } else {
+                            mutableState.value.copy(loading = false, signedIn = false, error = "Session expired. Please sign in again.")
+                        }
+                    }
                 }
             }
         }

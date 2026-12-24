@@ -28,6 +28,11 @@ object SupabaseModule {
         ) {
             httpEngine = OkHttp.create()
             install(Auth) {
+                // Restore the saved session on launch and rotate tokens automatically.
+                autoLoadFromStorage = true
+                autoSaveToStorage = true
+                alwaysAutoRefresh = true
+                enableLifecycleCallbacks = true
                 scheme = "org.ekusa.ekusapp"
                 host = "auth"
             }

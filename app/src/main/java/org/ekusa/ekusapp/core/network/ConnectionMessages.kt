@@ -17,5 +17,10 @@ fun hasInternetConnection(context: Context): Boolean {
 
 fun Throwable.userMessage(fallback: String): String {
     val networkFailure = generateSequence(this) { it.cause }.take(8).any { it is IOException }
-    return if (networkFailure) CONNECT_TO_INTERNET else message ?: fallback
+    if (networkFailure) return CONNECT_TO_INTERNET
+    val detail = message ?: return fallback
+    // SDK exceptions may include request headers and session credentials.
+    if (detail.contains("Authorization", ignoreCase = true) || detail.contains("Bearer ", ignoreCase = true) ||
+        detail.contains("Headers:", ignoreCase = true) || detail.contains("URL:", ignoreCase = true)) return fallback
+    return detail.lineSequence().firstOrNull()?.takeIf { it.length <= 180 } ?: fallback
 }

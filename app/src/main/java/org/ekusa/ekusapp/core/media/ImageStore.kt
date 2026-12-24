@@ -54,7 +54,8 @@ class ImageStore @Inject constructor(
     }
 
     suspend fun upload(uri: Uri): String = withContext(Dispatchers.IO) {
-        val type = context.contentResolver.getType(uri) ?: error("Could not identify this image.")
+        val type = if (uri.scheme == "file" && uri.path?.endsWith(".jpg") == true) "image/jpeg"
+            else context.contentResolver.getType(uri) ?: error("Could not identify this image.")
         require(type in setOf("image/jpeg", "image/png", "image/webp")) { "Choose a JPEG, PNG, or WebP image." }
         val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
             val output = ByteArrayOutputStream()

@@ -1,81 +1,89 @@
 package org.ekusa.ekusapp.feature.profile
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
-import org.ekusa.ekusapp.core.media.RemoteImage
-import org.ekusa.ekusapp.core.media.ImagePickerButton
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.ekusa.ekusapp.core.media.ProfilePhotoCrop
+import org.ekusa.ekusapp.core.media.RemoteImage
 
 @Composable
-fun ProfileEditorScreen(userId: String, viewModel: ProfileEditorViewModel = hiltViewModel()) {
+fun ProfileEditorScreen(userId: String, settings: Boolean = false, viewModel: ProfileEditorViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var editing by remember { mutableStateOf(false) }
+    var savingEdits by remember { mutableStateOf(false) }
     var name by remember(state.profile?.id) { mutableStateOf(state.profile?.fullName.orEmpty()) }
     var username by remember(state.profile?.id) { mutableStateOf(state.profile?.username.orEmpty()) }
     var bio by remember(state.profile?.id) { mutableStateOf(state.profile?.bio.orEmpty()) }
     var isPrivate by remember(state.profile?.id) { mutableStateOf(state.profile?.visibility == "private") }
-
     LaunchedEffect(userId) { viewModel.load(userId) }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-        Text("Member profile", style = MaterialTheme.typography.titleLarge)
+    LaunchedEffect(state.saved, state.saving, state.error) {
+        if (savingEdits && !state.saving) {
+            if (state.saved) editing = false
+            savingEdits = false
+        }
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (state.loading) CircularProgressIndicator()
-        state.profile?.let {
-            it.avatarObjectKey?.let { key -> RemoteImage(key, Modifier.size(96.dp).clip(CircleShape), "Profile photo") }
-            ImagePickerButton(null, { uri -> if (uri != null) viewModel.updatePhoto(uri) }, enabled = !state.saving)
-            Text("JPEG, PNG or WebP · up to 4 MB", style = MaterialTheme.typography.bodySmall)
-            if (state.followRequests.isNotEmpty()) {
-                Text("Follow requests", style = MaterialTheme.typography.titleMedium)
-                state.followRequests.forEach { request ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(request.fullName, style = MaterialTheme.typography.bodyMedium)
-                            Text("@${request.username}", style = MaterialTheme.typography.bodySmall)
+        state.profile?.let { profile ->
+            if (settings) {
+                Text("Privacy", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Private account", style = MaterialTheme.typography.titleMedium)
+                        Text("Only approved followers can see private posts.", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Switch(checked = isPrivate, onCheckedChange = { isPrivate = it })
+                }
+                Button(enabled = !state.saving, onClick = { viewModel.save(profile.fullName, profile.username, profile.bio, if (isPrivate) "private" else "public") }) { Text("Save settings") }
+            } else if (editing) {
+                Text("Edit profile", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                profile.avatarObjectKey?.let { RemoteImage(it, Modifier.size(88.dp).clip(CircleShape), "Current profile photo") }
+                ProfilePhotoCrop { uri -> if (!state.saving) viewModel.updatePhoto(uri) }
+                Text("Choose a square crop for your profile photo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(name, { name = it }, label = { Text("Full name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(username, { username = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(bio, { bio = it.take(500) }, label = { Text("Bio") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                Button(enabled = !state.saving, onClick = { savingEdits = true; viewModel.save(name, username, bio, profile.visibility) }, modifier = Modifier.fillMaxWidth()) { Text("Save profile") }
+                TextButton(onClick = { editing = false }) { Text("Done") }
+            } else {
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(96.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                            Text(profile.fullName.firstOrNull()?.uppercase() ?: "E", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onPrimary)
+                            profile.avatarObjectKey?.let { RemoteImage(it, Modifier.size(96.dp).clip(CircleShape), "Your profile photo") }
                         }
-                        androidx.compose.material3.TextButton(onClick = { viewModel.respondToRequest(request, false) }) { Text("Decline") }
-                        androidx.compose.material3.TextButton(onClick = { viewModel.respondToRequest(request, true) }) { Text("Accept") }
+                        Text(profile.fullName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("@${profile.username}", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge)
+                        if (profile.bio.isNotBlank()) Text(profile.bio, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("${profile.courseDepartment} · Year ${profile.studyYear}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                }
+                OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
+                if (state.followRequests.isNotEmpty()) {
+                    Text("Follow requests", style = MaterialTheme.typography.titleLarge)
+                    state.followRequests.forEach { request ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) { Text(request.fullName); Text("@${request.username}", style = MaterialTheme.typography.bodySmall) }
+                            TextButton(onClick = { viewModel.respondToRequest(request, false) }) { Text("Decline") }
+                            TextButton(onClick = { viewModel.respondToRequest(request, true) }) { Text("Accept") }
+                        }
                     }
                 }
             }
-            OutlinedTextField(name, { name = it }, label = { Text("Full name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(username, { username = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(bio, { bio = it }, label = { Text("Bio") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Private profile")
-                    Text("Only approved followers can see your profile.", style = MaterialTheme.typography.bodySmall)
-                }
-                Switch(checked = isPrivate, onCheckedChange = { isPrivate = it })
-            }
-            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (state.saved) Text("Profile saved.", color = MaterialTheme.colorScheme.primary)
-            Button(enabled = !state.saving, onClick = { viewModel.save(name, username, bio, if (isPrivate) "private" else "public") }) {
-                if (state.saving) CircularProgressIndicator()
-                else Text("Save profile")
-            }
-        } ?: state.error?.let { message ->
-            Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp))
-            androidx.compose.material3.TextButton(onClick = { viewModel.load(userId) }) { Text("Retry") }
         }
+        if (state.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error); TextButton(onClick = { viewModel.load(userId) }) { Text("Retry") } }
+        if (state.saved) Text("Profile saved.", color = MaterialTheme.colorScheme.primary)
     }
 }

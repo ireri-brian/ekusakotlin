@@ -95,7 +95,7 @@ class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseC
         val cleanUsername = username.trim().lowercase()
         val old = mutableState.value.profile ?: return
         if (fullName.trim().length !in 2..100 || !cleanUsername.matches(Regex("^[a-z0-9_]{3,30}$")) || bio.length > 500) {
-            mutableState.value = mutableState.value.copy(error = "Check your name, username, and bio. Username uses 3–30 letters, numbers, or underscores.")
+            mutableState.value = mutableState.value.copy(saved = false, error = "Check your name, username, and bio. Username uses 3–30 letters, numbers, or underscores.")
             return
         }
         viewModelScope.launch {
