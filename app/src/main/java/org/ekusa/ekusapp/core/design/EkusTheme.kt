@@ -7,6 +7,12 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -18,6 +24,33 @@ object EkusBrandColors {
     val Coral = Color(0xFFE84A79)
     val loginGradient = listOf(Color(0xFF1458CF), Color(0xFF6850D5), Color(0xFFD94D83))
     val loginSurfaceGradient = listOf(Color(0xFFE1EEFF), Color(0xFFEDE6FF), Color(0xFFFFE5EF))
+}
+
+object ThemePreference {
+    var mode by mutableStateOf("System")
+        private set
+    var accent by mutableStateOf("Blue")
+        private set
+    var wallpaper by mutableStateOf("Plain")
+        private set
+    val accents = mapOf("Blue" to Color(0xFF165FD1), "Violet" to Color(0xFF6744B8),
+        "Rose" to Color(0xFFB52F62), "Forest" to Color(0xFF197456))
+    fun load(context: Context) {
+        val prefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+        mode = prefs.getString("mode", "System") ?: "System"
+        accent = prefs.getString("accent", "Blue") ?: "Blue"
+        wallpaper = prefs.getString("wallpaper", "Plain") ?: "Plain"
+    }
+    fun appearance(context: Context, newAccent: String = accent, newWallpaper: String = wallpaper) {
+        accent = newAccent
+        wallpaper = newWallpaper
+        context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit()
+            .putString("accent", accent).putString("wallpaper", wallpaper).apply()
+    }
+    fun save(context: Context, value: String) {
+        mode = value
+        context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().putString("mode", value).apply()
+    }
 }
 
 private val LightColors = lightColorScheme(
@@ -70,7 +103,10 @@ private val DarkColors = darkColorScheme(
 
 @Composable
 fun EkusTheme(content: @Composable () -> Unit) {
-    val darkTheme = isSystemInDarkTheme()
+    val context = LocalContext.current
+    remember(context) { ThemePreference.load(context); true }
+    val systemDark = isSystemInDarkTheme()
+    val darkTheme = when (ThemePreference.mode) { "Dark" -> true; "Light" -> false; else -> systemDark }
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -82,8 +118,16 @@ fun EkusTheme(content: @Composable () -> Unit) {
             }
         }
     }
+    val base = if (darkTheme) DarkColors else LightColors
+    val accent = ThemePreference.accents[ThemePreference.accent]
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
+        colorScheme = if (accent == null || ThemePreference.accent == "Blue") base else base.copy(
+            primary = if (darkTheme) androidx.compose.ui.graphics.lerp(accent, Color.White, .48f) else accent,
+            onPrimary = if (darkTheme) Color(0xFF171923) else Color.White,
+            primaryContainer = if (darkTheme) androidx.compose.ui.graphics.lerp(accent, Color.Black, .45f)
+                else androidx.compose.ui.graphics.lerp(accent, Color.White, .88f),
+            onPrimaryContainer = if (darkTheme) Color.White else androidx.compose.ui.graphics.lerp(accent, Color.Black, .65f),
+        ),
         content = content,
     )
 }

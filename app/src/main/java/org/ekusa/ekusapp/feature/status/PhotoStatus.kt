@@ -37,6 +37,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -148,22 +155,55 @@ fun PhotoStatusStrip(viewModel: PhotoStatusViewModel = hiltViewModel()) {
         confirmButton = {},
         dismissButton = { TextButton(enabled = !state.saving, onClick = { composing = false }) { Text("Cancel") } },
     )
-    viewing?.let { status ->
+    viewing?.let { first ->
+        var index by remember(first.id) { mutableStateOf(state.items.indexOfFirst { it.id == first.id }.coerceAtLeast(0)) }
+        val stories = state.items
+        val status = stories.getOrNull(index) ?: first
+        val progress = remember { Animatable(0f) }
+        LaunchedEffect(index) {
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(8000, easing = LinearEasing))
+            if (index < stories.lastIndex) index++ else viewing = null
+        }
         Dialog(onDismissRequest = { viewing = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Column(
                 Modifier.fillMaxSize().background(Color(0xFF101116)).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(Modifier.fillMaxWidth().height(4.dp).background(Brush.horizontalGradient(EkusBrandColors.loginGradient), CircleShape))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    stories.forEachIndexed { storyIndex, _ ->
+                        Box(Modifier.weight(1f).height(3.dp).clip(CircleShape).background(Color.DarkGray)) {
+                            Box(Modifier.fillMaxWidth(when { storyIndex < index -> 1f; storyIndex == index -> progress.value; else -> 0f })
+                                .height(3.dp).background(Color.White))
+                        }
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(status.fullName, color = Color.White, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = { viewing = null }) { Text("Close", color = Color.White) }
                 }
-                Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
-                    RemoteImage(status.imageKey, Modifier.fillMaxWidth(), "Story by ${status.fullName}")
+                Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)).pointerInput(index, stories.size) {
+                    var distance = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { distance = 0f },
+                        onHorizontalDrag = { change, amount -> change.consume(); distance += amount },
+                        onDragEnd = {
+                            if (distance < -48.dp.toPx()) {
+                                if (index < stories.lastIndex) index++ else viewing = null
+                            } else if (distance > 48.dp.toPx() && index > 0) index--
+                        },
+                    )
+                }, contentAlignment = Alignment.Center) {
+                    Crossfade(targetState = status, label = "Story transition") { story ->
+                        RemoteImage(story.imageKey, Modifier.fillMaxWidth(), "Story by ${story.fullName}")
+                    }
                 }
-                Text("Story · 24 hours", color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    androidx.compose.material3.TextButton(enabled = index > 0, onClick = { index-- }) { Text("Previous", color = Color.White) }
+                    Text("Story · 24 hours", color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
+                    androidx.compose.material3.TextButton(onClick = { if (index < stories.lastIndex) index++ else viewing = null }) { Text("Next", color = Color.White) }
+                }
             }
         }
     }

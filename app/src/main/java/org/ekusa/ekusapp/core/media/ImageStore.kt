@@ -83,6 +83,24 @@ class ImageStore @Inject constructor(
 
     suspend fun bitmap(key: String): Bitmap? = fetchBitmap("?key=" + URLEncoder.encode(key, "UTF-8"))
 
+    /** Only call for published community images. Never used for private or view-once media. */
+    suspend fun publicBitmap(key: String): Bitmap? = withContext(Dispatchers.IO) {
+        val user = supabase.auth.currentSessionOrNull()?.user?.id ?: return@withContext bitmap(key)
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val dir = java.io.File(context.cacheDir, "community_public_images/$user").apply { mkdirs() }
+        val file = java.io.File(dir, "$hash.jpg")
+        if (file.exists() && System.currentTimeMillis() - file.lastModified() in 0..21_600_000L) {
+            BitmapFactory.decodeFile(file.path)?.let { return@withContext it }
+        }
+        val image = bitmap(key) ?: return@withContext null
+        runCatching {
+            file.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+            dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(100)?.forEach { it.delete() }
+        }
+        image
+    }
+
     suspend fun openOnce(messageId: String): Bitmap? = fetchBitmap("?once=" + URLEncoder.encode(messageId, "UTF-8"))
 
     private suspend fun fetchBitmap(query: String): Bitmap? = withContext(Dispatchers.IO) {

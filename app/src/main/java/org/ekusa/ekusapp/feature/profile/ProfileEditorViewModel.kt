@@ -8,6 +8,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.rpc
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,9 +29,22 @@ data class ProfileEditorState(
     val saving: Boolean = false,
     val profile: MemberProfile? = null,
     val followRequests: List<MemberProfile> = emptyList(),
+    val posts: List<ProfilePost> = emptyList(),
+    val postImages: Map<String, String> = emptyMap(),
+    val stats: ProfileStats? = null,
+    val highlights: Set<String> = emptySet(),
     val error: String? = null,
     val saved: Boolean = false,
 )
+
+@Serializable
+data class ProfileStats(val followers: Long, val following: Long, val posts: Long)
+
+@Serializable
+private data class HighlightRow(@SerialName("post_id") val postId: String)
+
+@Serializable
+data class ProfilePost(val id: String, val body: String)
 
 @Serializable
 private data class ProfileChanges(
@@ -70,8 +85,38 @@ class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseC
                 }.decodeSingle<MemberProfile>()
                 val requests = supabase.postgrest.rpc("get_follow_requests").decodeList<MemberProfile>()
                 mutableState.value = ProfileEditorState(loading = false, profile = profile, followRequests = requests)
+                runCatching {
+                    val stats = supabase.postgrest.rpc("my_profile_stats").decodeSingle<ProfileStats>()
+                    val highlights = supabase.from("profile_highlights").select(Columns.list("post_id")) {
+                        filter { eq("member_id", id) }
+                    }.decodeList<HighlightRow>().map { it.postId }.toSet()
+                    mutableState.value = mutableState.value.copy(stats = stats, highlights = highlights)
+                }
+                runCatching {
+                    val posts = supabase.from("posts").select(Columns.list("id", "body")) {
+                        filter { eq("author_id", id) }
+                        order("created_at", Order.DESCENDING)
+                        limit(100)
+                    }.decodeList<ProfilePost>()
+                    val links = images.links("post", posts.map { it.id })
+                    mutableState.value = mutableState.value.copy(posts = posts, postImages = links)
+                }
             } catch (error: Exception) {
                 mutableState.value = ProfileEditorState(loading = false, error = error.userMessage("Could not load your profile."))
+            }
+        }
+    }
+
+    fun toggleHighlight(postId: String) {
+        val me = memberId ?: return
+        viewModelScope.launch {
+            try {
+                val exists = postId in mutableState.value.highlights
+                if (exists) supabase.from("profile_highlights").delete { filter { eq("member_id", me); eq("post_id", postId) } }
+                else supabase.from("profile_highlights").insert(buildJsonObject { put("member_id", me); put("post_id", postId) })
+                mutableState.value = mutableState.value.copy(highlights = if (exists) mutableState.value.highlights - postId else mutableState.value.highlights + postId)
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not update highlights."))
             }
         }
     }

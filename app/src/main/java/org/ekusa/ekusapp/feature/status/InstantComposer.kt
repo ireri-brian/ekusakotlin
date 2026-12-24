@@ -49,6 +49,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.ekusa.ekusapp.core.media.IMAGE_LIMIT
+import org.ekusa.ekusapp.core.media.FullScreenPhotoEditor
 import java.io.File
 
 @Composable
@@ -64,6 +65,7 @@ fun InstantComposer(
     var cameraError by remember { mutableStateOf<String?>(null) }
     var shared by remember { mutableStateOf(false) }
     var preparing by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
 
     fun discardCamera(value: String?) {
         if (value != null) {
@@ -165,8 +167,16 @@ fun InstantComposer(
             if (state.saving) CircularProgressIndicator(modifier = Modifier.height(20.dp), strokeWidth = 2.dp)
             else Text("Share instant")
         }
-        if (selected != null) TextButton(enabled = !state.saving && !preparing, onClick = { discardCamera(selected); selected = null }) { Text("Remove photo") }
+        if (selected != null) Row {
+            TextButton(enabled = !state.saving && !preparing, onClick = { editing = true }) { Text("Edit photo") }
+            TextButton(enabled = !state.saving && !preparing, onClick = { discardCamera(selected); selected = null }) { Text("Remove photo") }
+        }
     }
+    if (editing) FullScreenPhotoEditor(
+        initial = selected?.let(Uri::parse),
+        onDone = { discardCamera(selected); selected = it.toString(); editing = false },
+        onClose = { editing = false },
+    )
 }
 
 internal suspend fun prepareCameraPhoto(context: Context, source: Uri): Uri = withContext(Dispatchers.IO) {

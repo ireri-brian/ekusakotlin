@@ -38,7 +38,7 @@ fun MemberDirectoryScreen(viewModel: MemberDirectoryViewModel = hiltViewModel())
             modifier = Modifier.fillMaxWidth(),
         )
         when {
-            state.loading -> CircularProgressIndicator(modifier = Modifier.padding(top = 24.dp))
+            state.loading -> org.ekusa.ekusapp.core.design.CommunitySkeleton()
             state.error != null -> Column(modifier = Modifier.padding(top = 16.dp)) {
                 Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = viewModel::retry) { Text("Retry") }

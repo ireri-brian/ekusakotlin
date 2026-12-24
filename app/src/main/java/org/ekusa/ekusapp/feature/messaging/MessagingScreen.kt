@@ -13,10 +13,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -115,7 +117,7 @@ private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
                     shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
             }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (state.loading && state.conversations.isEmpty()) org.ekusa.ekusapp.core.design.CommunitySkeleton()
             val filtered = state.conversations.filter {
                 (it.title.orEmpty() + " " + it.otherName + " " + it.otherUsername).contains(search, ignoreCase = true)
             }
@@ -208,7 +210,9 @@ private data class ProfileTarget(val id: String, val name: String, val username:
 @Composable
 private fun ProfileDialog(target: ProfileTarget, viewModel: MessagingViewModel, close: () -> Unit) {
     var profile by remember(target.id) { mutableStateOf<MemberProfile?>(null) }
+    var highlights by remember(target.id) { mutableStateOf(emptyList<org.ekusa.ekusapp.feature.profile.ProfilePost>() to emptyMap<String, String>()) }
     LaunchedEffect(target.id) { if (target.username.isNotBlank()) profile = viewModel.findProfile(target.id, target.username) }
+    LaunchedEffect(target.id) { highlights = viewModel.publicHighlights(target.id) }
     AlertDialog(onDismissRequest = close,
         title = { Text("Member profile") },
         text = { Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -220,6 +224,20 @@ private fun ProfileDialog(target: ProfileTarget, viewModel: MessagingViewModel, 
                 Text(it.courseDepartment, style = MaterialTheme.typography.bodyMedium)
                 if (it.studyYear > 0) Text("Year " + it.studyYear, style = MaterialTheme.typography.bodySmall)
                 if (it.isVerified) Text("Verified member", color = MaterialTheme.colorScheme.primary)
+            }
+            if (highlights.first.isNotEmpty()) {
+                Text("Highlights", style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    highlights.first.take(10).forEach { post ->
+                        Box(Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+                            contentAlignment = Alignment.Center) {
+                            val key = highlights.second[post.id]
+                            if (key != null) RemoteImage(key, Modifier.fillMaxSize().clip(CircleShape))
+                            else Text(post.body.take(10), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
             }
         } }, confirmButton = { TextButton(onClick = close) { Text("Close") } })
 }
@@ -348,7 +366,14 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
             if (state.loadingMessages && state.messages.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(state.messages, key = { it.id }) { message ->
+                itemsIndexed(state.messages, key = { _, message -> message.id }) { index, message ->
+                    val day = message.sentAt.take(10)
+                    if (index == 0 || state.messages[index - 1].sentAt.take(10) != day) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                            Text(day, Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                                .padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                     val quoted = message.replyTo?.let { id -> state.messages.firstOrNull { it.id == id } }
                     ChatBubble(message, quoted, state.imageLinks[message.id], state.privacy[message.id],
                         message.senderId == me, item?.kind == "group", tone, state.receipts[message.id] ?: "sent",

@@ -56,6 +56,18 @@ import org.ekusa.ekusapp.feature.profile.ProfileEditorScreen
 import org.ekusa.ekusapp.feature.posts.CreatePostScreen
 import org.ekusa.ekusapp.feature.posts.SocialFeedScreen
 import org.ekusa.ekusapp.feature.announcements.AnnouncementsScreen
+import org.ekusa.ekusapp.feature.announcements.CampusEventsScreen
+import org.ekusa.ekusapp.core.design.CommunityHero
+import org.ekusa.ekusapp.core.design.ThemePreference
+import org.ekusa.ekusapp.core.design.CommunityOnboarding
+import org.ekusa.ekusapp.core.design.communityWallpaper
+import org.ekusa.ekusapp.core.data.InterestPreferences
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import org.ekusa.ekusapp.feature.announcements.AnnouncementViewModel
 import org.ekusa.ekusapp.feature.messaging.MessagingScreen
 import org.ekusa.ekusapp.feature.notifications.NotificationsScreen
@@ -148,10 +160,21 @@ private fun MainNavigation(
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
     var chatOpen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var interests by remember(userId) { mutableStateOf(InterestPreferences.get(context, userId)) }
+    var onboarding by remember(userId) { mutableStateOf(interests == null) }
+    if (onboarding) CommunityOnboarding(interests.orEmpty()) { selected ->
+        InterestPreferences.save(context, userId, selected)
+        interests = selected
+        onboarding = false
+    }
 
     LaunchedEffect(userId) {
         notificationViewModel.registerPushInstallation()
         administrationViewModel.refresh(resetForAccount = true)
+    }
+    LaunchedEffect(internetAvailable) {
+        if (internetAvailable) announcementViewModel.refresh()
     }
     LaunchedEffect(userId, pendingNotificationId) {
         if (!pendingNotificationId.isNullOrBlank()) {
@@ -161,7 +184,10 @@ private fun MainNavigation(
     }
     Scaffold(
         bottomBar = {
-            if (currentRoute != "messages" || !chatOpen) NavigationBar {
+            if (currentRoute != "messages" || !chatOpen) NavigationBar(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(28.dp)),
+                containerColor = MaterialTheme.colorScheme.surface,
+            ) {
                 destinations.forEach { destination ->
                     NavigationBarItem(
                         selected = currentRoute == destination.route,
@@ -172,14 +198,18 @@ private fun MainNavigation(
                                 restoreState = true
                             }
                         },
-                        icon = { Icon(destination.icon, contentDescription = destination.label) },
+                        icon = {
+                            val scale by animateFloatAsState(if (currentRoute == destination.route) 1.12f else 1f, label = "Navigation icon")
+                            Icon(destination.icon, contentDescription = destination.label,
+                                modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
+                        },
                         label = { Text(destination.label) },
                     )
                 }
             }
         },
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Column(modifier = Modifier.fillMaxSize().communityWallpaper().padding(padding)) {
             pendingAuthMessage?.let { message ->
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
@@ -209,7 +239,9 @@ private fun MainNavigation(
                     }
                 }
             }
-            NavHost(navController = navController, startDestination = "home", modifier = Modifier.weight(1f)) {
+            NavHost(navController = navController, startDestination = "home", modifier = Modifier.weight(1f),
+                enterTransition = { fadeIn() }, exitTransition = { fadeOut() },
+                popEnterTransition = { fadeIn() }, popExitTransition = { fadeOut() }) {
                 destinations.forEach { destination ->
                     composable(destination.route) {
                         when (destination.route) {
@@ -219,6 +251,7 @@ private fun MainNavigation(
                                 userId = userId,
                                 email = email,
                                 onSignOut = onSignOut,
+                                onInterests = { onboarding = true },
                             )
                             "home" -> Column(Modifier.fillMaxSize()) {
                                 HomeMenu(
@@ -227,6 +260,14 @@ private fun MainNavigation(
                                     onNotifications = { navController.navigate("notifications") },
                                     onAnnouncements = { navController.navigate("manage-announcements") },
                                     onAdministration = { navController.navigate("administration") },
+                                )
+                                CommunityHero(
+                                    onConnect = { navController.navigate("connect") },
+                                    onEvents = { navController.navigate("events") },
+                                    updates = announcementState.announcements.filter { it.publishedAt != null }
+                                        .sortedByDescending { a -> interests.orEmpty().any { it.equals(a.category.replace("_", " "), ignoreCase = true) } }
+                                        .map { it.title },
+                                    interests = interests.orEmpty(),
                                 )
                                 AnnouncementsScreen(
                                     onOpenNotifications = { navController.navigate("notifications") },
@@ -240,6 +281,9 @@ private fun MainNavigation(
                 }
                 composable("notifications") {
                     NotificationsScreen(onBack = { navController.popBackStack() }, viewModel = notificationViewModel)
+                }
+                composable("events") {
+                    CampusEventsScreen(announcements = announcementState, onBack = { navController.popBackStack() })
                 }
                 composable("administration") {
                     AdministrationScreen(onBack = { navController.popBackStack() }, viewModel = administrationViewModel)
@@ -335,7 +379,7 @@ private fun ConnectScreen() {
 }
 
 @Composable
-private fun AccountScreen(userId: String, email: String, onSignOut: () -> Unit) {
+private fun AccountScreen(userId: String, email: String, onSignOut: () -> Unit, onInterests: () -> Unit) {
     var settings by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
@@ -355,7 +399,36 @@ private fun AccountScreen(userId: String, email: String, onSignOut: () -> Unit) 
                 }
             }
         }
-        if (settings) Text(email, style = MaterialTheme.typography.bodyMedium)
+        if (settings) {
+            Text(email, style = MaterialTheme.typography.bodyMedium)
+            androidx.compose.material3.Card(shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Appearance", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    val context = LocalContext.current
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("System", "Light", "Dark").forEach { mode ->
+                            androidx.compose.material3.FilterChip(selected = ThemePreference.mode == mode,
+                                onClick = { ThemePreference.save(context, mode) }, label = { Text(mode) })
+                        }
+                    }
+                    Text("Accent")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ThemePreference.accents.keys.forEach { accent ->
+                            androidx.compose.material3.FilterChip(selected = ThemePreference.accent == accent,
+                                onClick = { ThemePreference.appearance(context, newAccent = accent) }, label = { Text(accent) })
+                        }
+                    }
+                    Text("Wallpaper")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Plain", "Glow", "Dew").forEach { wallpaper ->
+                            androidx.compose.material3.FilterChip(selected = ThemePreference.wallpaper == wallpaper,
+                                onClick = { ThemePreference.appearance(context, newWallpaper = wallpaper) }, label = { Text(wallpaper) })
+                        }
+                    }
+                    androidx.compose.material3.TextButton(onClick = onInterests) { Text("Personalize interests") }
+                }
+            }
+        }
         ProfileEditorScreen(userId, settings = settings)
     }
     if (confirmLogout) androidx.compose.material3.AlertDialog(

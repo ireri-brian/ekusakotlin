@@ -30,6 +30,12 @@ import android.net.Uri
 import androidx.compose.foundation.layout.heightIn
 import org.ekusa.ekusapp.core.media.ImagePickerButton
 import org.ekusa.ekusapp.core.media.RemoteImage
+import org.ekusa.ekusapp.core.design.CommunitySkeleton
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import org.ekusa.ekusapp.core.design.EkusBrandColors
 
 private val categories = listOf("general", "events", "important_notices", "welfare", "opportunities")
 
@@ -71,6 +77,7 @@ fun AnnouncementsScreen(
                 TextButton(onClick = viewModel::refresh) { Text("Refresh") }
             }
         }
+        if (state.cached) Text("Showing saved announcements", color = MaterialTheme.colorScheme.onSurfaceVariant)
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         state.info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
 
@@ -103,11 +110,15 @@ fun AnnouncementsScreen(
             }
         }
 
-        if (state.loading && visibleAnnouncements.isEmpty()) CircularProgressIndicator()
+        if (state.loading && visibleAnnouncements.isEmpty()) CommunitySkeleton()
         if (!state.loading && visibleAnnouncements.isEmpty()) Text("No announcements yet.", modifier = Modifier.padding(vertical = 16.dp))
         visibleAnnouncements.forEach { announcement ->
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.fillMaxWidth().heightIn(min = 4.dp, max = 4.dp)
+                            .clip(RoundedCornerShape(4.dp)).background(Brush.horizontalGradient(EkusBrandColors.loginGradient))
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(categoryLabel(announcement.category), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                         if (announcement.pinnedAt != null) Text("Pinned", style = MaterialTheme.typography.labelMedium)
@@ -116,7 +127,7 @@ fun AnnouncementsScreen(
                     Text(announcement.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     if (announcement.publishedAt != null) Text(announcement.publishedAt.take(10), style = MaterialTheme.typography.bodySmall)
                     Text(announcement.body.take(260) + if (announcement.body.length > 260) "…" else "", style = MaterialTheme.typography.bodyMedium)
-                    state.imageLinks[announcement.id]?.let { RemoteImage(it, Modifier.fillMaxWidth().heightIn(max = 320.dp)) }
+                    state.imageLinks[announcement.id]?.let { RemoteImage(it, Modifier.fillMaxWidth().heightIn(max = 320.dp), publicCache = announcement.publishedAt != null) }
                     announcement.eventStartsAt?.let { Text("Event: ${it.take(16)}${announcement.eventLocation?.let { location -> " · $location" }.orEmpty()}", style = MaterialTheme.typography.bodySmall) }
                     Row {
                         TextButton(onClick = { viewModel.markRead(announcement); viewModel.loadComments(announcement); commentTarget = announcement; commentBody = "" }) {

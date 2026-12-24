@@ -33,6 +33,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import org.ekusa.ekusapp.core.design.ActivityBadge
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -48,6 +55,7 @@ fun NotificationsScreen(onBack: () -> Unit, viewModel: NotificationViewModel = h
     var preferences by remember(state.preferences) { mutableStateOf(state.preferences) }
     var quietStart by remember(state.preferences) { mutableStateOf(state.preferences.quietStart.take(5)) }
     var quietEnd by remember(state.preferences) { mutableStateOf(state.preferences.quietEnd.take(5)) }
+    var showPreferences by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.refresh()
@@ -75,7 +83,10 @@ fun NotificationsScreen(onBack: () -> Unit, viewModel: NotificationViewModel = h
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = { showPreferences = !showPreferences }) {
+            Text(if (showPreferences) "Hide notification settings" else "Notification settings")
+        }
+        if (showPreferences) Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Push preferences", style = MaterialTheme.typography.titleMedium)
                 PreferenceSwitch("Push notifications", preferences.pushEnabled) { preferences = preferences.copy(pushEnabled = it) }
@@ -102,11 +113,17 @@ fun NotificationsScreen(onBack: () -> Unit, viewModel: NotificationViewModel = h
             Text("Recent activity", style = MaterialTheme.typography.titleLarge)
             if (state.notifications.any { it.readAt == null }) TextButton(onClick = viewModel::markAllRead) { Text("Mark all read") }
         }
-        if (state.loading && state.notifications.isEmpty()) CircularProgressIndicator()
+        if (state.loading && state.notifications.isEmpty()) org.ekusa.ekusapp.core.design.CommunitySkeleton()
         else if (state.notifications.isEmpty()) Text("You’re all caught up.", modifier = Modifier.padding(vertical = 8.dp))
-        state.notifications.forEach { item ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        state.notifications.groupBy { it.createdAt.take(10) }.forEach { (date, entries) ->
+          Text(date, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+          entries.forEach { item ->
+            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+                colors = androidx.compose.material3.CardDefaults.cardColors(containerColor =
+                    if (item.readAt == null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)) {
+                Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                  ActivityBadge(item.kind)
+                  Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         if (item.readAt == null) Text("New", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
@@ -114,8 +131,10 @@ fun NotificationsScreen(onBack: () -> Unit, viewModel: NotificationViewModel = h
                     if (item.body.isNotBlank()) Text(item.body, style = MaterialTheme.typography.bodyMedium)
                     Text(item.createdAt.take(16).replace('T', ' '), style = MaterialTheme.typography.labelSmall)
                     if (item.readAt == null) TextButton(onClick = { viewModel.markRead(item) }) { Text("Mark as read") }
+                  }
                 }
             }
+          }
         }
     }
 }

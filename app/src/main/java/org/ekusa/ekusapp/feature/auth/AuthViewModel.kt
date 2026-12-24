@@ -39,6 +39,7 @@ data class AuthUiState(
 class AuthViewModel @Inject constructor(
     private val supabase: SupabaseClient,
     @ApplicationContext private val context: Context,
+    private val communityCache: org.ekusa.ekusapp.core.data.CommunityCache,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(AuthUiState())
     val state: StateFlow<AuthUiState> = mutableState.asStateFlow()
@@ -115,6 +116,7 @@ class AuthViewModel @Inject constructor(
                 // Sign-out should still complete if the notification migration is not deployed yet.
             }
         }
+        communityCache.clear()
         supabase.auth.signOut()
         mutableState.value = AuthUiState(loading = false)
     }

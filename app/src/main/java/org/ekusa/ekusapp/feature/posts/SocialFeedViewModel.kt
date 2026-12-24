@@ -21,6 +21,7 @@ import kotlinx.serialization.json.put
 import javax.inject.Inject
 import android.net.Uri
 import org.ekusa.ekusapp.core.media.ImageStore
+import org.ekusa.ekusapp.core.data.CommunityCache
 
 data class SocialFeedState(
     val loading: Boolean = true,
@@ -34,6 +35,7 @@ data class SocialFeedState(
     val loadingComments: Boolean = false,
     val error: String? = null,
     val info: String? = null,
+    val cached: Boolean = false,
 )
 
 @Serializable
@@ -46,7 +48,7 @@ private data class BookmarkRow(@SerialName("post_id") val postId: String, @Seria
 private data class RepostRow(@SerialName("post_id") val postId: String, @SerialName("member_id") val memberId: String)
 
 @HiltViewModel
-class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClient, private val images: ImageStore) : ViewModel() {
+class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClient, private val images: ImageStore, private val cache: CommunityCache) : ViewModel() {
     private val mutableState = MutableStateFlow(SocialFeedState())
     val state: StateFlow<SocialFeedState> = mutableState.asStateFlow()
     private var userId: String? = null
@@ -55,14 +57,24 @@ class SocialFeedViewModel @Inject constructor(private val supabase: SupabaseClie
 
     fun refresh(infoMessage: String? = null) {
         viewModelScope.launch {
+            userId = supabase.auth.currentSessionOrNull()?.user?.id
+            if (mutableState.value.posts.isEmpty()) {
+                cache.read<List<FeedPost>>(userId, "feed")?.let {
+                    mutableState.value = mutableState.value.copy(posts = it, cached = true, hasMore = false,
+                        imageLinks = cache.read<Map<String, String>>(userId, "feed_images").orEmpty())
+                }
+            }
             mutableState.value = mutableState.value.copy(loading = true, error = null)
             try {
                 userId = supabase.auth.currentSessionOrNull()?.user?.id
                 val posts = supabase.postgrest.rpc("get_social_feed").decodeList<FeedPost>()
                 val links = images.links("post", posts.map { it.id })
-                mutableState.value = mutableState.value.copy(loading = false, loadingMore = false, hasMore = posts.size == 25, posts = posts, imageLinks = links, info = infoMessage)
+                mutableState.value = mutableState.value.copy(loading = false, loadingMore = false, hasMore = posts.size == 25, posts = posts, imageLinks = links, info = infoMessage, cached = false)
+                cache.write(userId, "feed", posts.filter { it.visibility == "public" && it.moderationState == "visible" })
+                cache.write(userId, "feed_images", links.filterKeys { id -> posts.any { it.id == id && it.visibility == "public" && it.moderationState == "visible" } })
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(loading = false, error = error.userMessage("Could not load the feed."))
+                mutableState.value = mutableState.value.copy(loading = false,
+                    error = if (mutableState.value.cached) null else error.userMessage("Could not load the feed."))
             }
         }
     }

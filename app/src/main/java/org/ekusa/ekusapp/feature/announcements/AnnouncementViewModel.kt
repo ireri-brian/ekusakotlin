@@ -22,6 +22,8 @@ import java.time.Instant
 import javax.inject.Inject
 import android.net.Uri
 import org.ekusa.ekusapp.core.media.ImageStore
+import io.github.jan.supabase.auth.auth
+import org.ekusa.ekusapp.core.data.CommunityCache
 
 data class AnnouncementState(
     val loading: Boolean = true,
@@ -34,10 +36,11 @@ data class AnnouncementState(
     val readers: List<AnnouncementReader> = emptyList(),
     val error: String? = null,
     val info: String? = null,
+    val cached: Boolean = false,
 )
 
 @HiltViewModel
-class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseClient, private val images: ImageStore) : ViewModel() {
+class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseClient, private val images: ImageStore, private val cache: CommunityCache) : ViewModel() {
     private val mutableState = MutableStateFlow(AnnouncementState())
     val state: StateFlow<AnnouncementState> = mutableState.asStateFlow()
 
@@ -45,14 +48,24 @@ class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseCl
 
     fun refresh() {
         viewModelScope.launch {
+            val user = supabase.auth.currentSessionOrNull()?.user?.id
+            if (mutableState.value.announcements.isEmpty()) {
+                cache.read<List<Announcement>>(user, "announcements")?.let {
+                    mutableState.value = mutableState.value.copy(announcements = it, cached = true,
+                        imageLinks = cache.read<Map<String, String>>(user, "announcement_images").orEmpty())
+                }
+            }
             mutableState.value = mutableState.value.copy(loading = true, error = null)
             try {
                 val permissions = supabase.postgrest.rpc("get_announcement_permissions").decodeSingle<AnnouncementPermissions>()
                 val items = supabase.postgrest.rpc("get_announcements").decodeList<Announcement>()
                 val links = images.links("announcement", items.map { it.id })
-                mutableState.value = mutableState.value.copy(loading = false, permissions = permissions, announcements = items, imageLinks = links)
+                mutableState.value = mutableState.value.copy(loading = false, permissions = permissions, announcements = items, imageLinks = links, cached = false)
+                cache.write(user, "announcements", items.filter { it.publishedAt != null })
+                cache.write(user, "announcement_images", links.filterKeys { id -> items.any { it.id == id && it.publishedAt != null } })
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(loading = false, error = error.userMessage("Could not load announcements."))
+                mutableState.value = mutableState.value.copy(loading = false,
+                    error = if (mutableState.value.cached) null else error.userMessage("Could not load announcements."))
             }
         }
     }

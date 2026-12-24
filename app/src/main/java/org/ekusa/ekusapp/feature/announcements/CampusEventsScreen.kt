@@ -1,0 +1,146 @@
+package org.ekusa.ekusapp.feature.announcements
+
+import android.content.Intent
+import android.provider.CalendarContract
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Columns
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.ekusa.ekusapp.core.design.EkusBrandColors
+import org.ekusa.ekusapp.core.design.CommunitySectionTitle
+import org.ekusa.ekusapp.core.media.RemoteImage
+import java.time.Instant
+import java.time.ZoneId
+import java.time.YearMonth
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import javax.inject.Inject
+
+@Serializable
+private data class Rsvp(@SerialName("announcement_id") val announcementId: String)
+
+data class EventRsvpState(val attending: Set<String> = emptySet(), val busy: Boolean = false, val error: String? = null)
+
+@HiltViewModel
+class EventRsvpViewModel @Inject constructor(private val supabase: SupabaseClient) : ViewModel() {
+    private val mutable = MutableStateFlow(EventRsvpState())
+    val state = mutable.asStateFlow()
+    init { viewModelScope.launch {
+        try {
+            val rows = supabase.from("event_rsvps").select(Columns.list("announcement_id")).decodeList<Rsvp>()
+            mutable.value = mutable.value.copy(attending = rows.map { it.announcementId }.toSet())
+        } catch (_: Exception) { mutable.value = mutable.value.copy(error = "Could not load RSVPs.") }
+    } }
+    fun toggle(id: String) { viewModelScope.launch {
+        val me = supabase.auth.currentSessionOrNull()?.user?.id ?: return@launch
+        mutable.value = mutable.value.copy(busy = true, error = null)
+        try {
+            val existing = id in mutable.value.attending
+            if (existing) supabase.from("event_rsvps").delete { filter { eq("announcement_id", id); eq("member_id", me) } }
+            else supabase.from("event_rsvps").insert(buildJsonObject { put("announcement_id", id); put("member_id", me) })
+            mutable.value = mutable.value.copy(busy = false, attending = if (existing) mutable.value.attending - id else mutable.value.attending + id)
+        } catch (_: Exception) { mutable.value = mutable.value.copy(busy = false, error = "Could not update RSVP.") }
+    } }
+}
+
+@Composable
+fun CampusEventsScreen(announcements: AnnouncementState, onBack: () -> Unit, viewModel: EventRsvpViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var calendar by remember { mutableStateOf(false) }
+    var month by remember { mutableStateOf(YearMonth.now()) }
+    var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
+    val events = announcements.announcements.mapNotNull { a ->
+        val time = a.eventStartsAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+        if (a.publishedAt != null && time != null && time.isAfter(Instant.now())) a to time else null
+    }.sortedBy { it.second }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        TextButton(onClick = onBack) { Text("Back") }
+        CommunitySectionTitle("Campus events", "Upcoming activities from EKUSA")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !calendar, onClick = { calendar = false; selectedDate = null }, label = { Text("List") })
+            FilterChip(selected = calendar, onClick = { calendar = true }, label = { Text("Calendar") })
+        }
+        if (calendar) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { month = month.minusMonths(1); selectedDate = null }) { Text("‹") }
+                Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = { month = month.plusMonths(1); selectedDate = null }) { Text("›") }
+            }
+            val offset = month.atDay(1).dayOfWeek.value - 1
+            (0 until offset + month.lengthOfMonth()).chunked(7).forEach { week ->
+                Row(Modifier.fillMaxWidth()) {
+                    week.forEach { cell ->
+                        val day = cell - offset + 1
+                        if (day < 1) Spacer(Modifier.weight(1f))
+                        else {
+                            val date = month.atDay(day)
+                            val hasEvent = events.any { it.second.atZone(ZoneId.systemDefault()).toLocalDate() == date }
+                            TextButton(modifier = Modifier.weight(1f), onClick = { selectedDate = if (selectedDate == date) null else date }) {
+                                Text(day.toString(), color = if (selectedDate == date || hasEvent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                    repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (events.isEmpty()) Text("No upcoming events yet.")
+        events.filter { !calendar || (YearMonth.from(it.second.atZone(ZoneId.systemDefault())) == month &&
+            (selectedDate == null || it.second.atZone(ZoneId.systemDefault()).toLocalDate() == selectedDate)) }.forEach { (event, time) ->
+            val local = time.atZone(ZoneId.systemDefault())
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.fillMaxWidth().height(100.dp).background(Brush.linearGradient(EkusBrandColors.loginGradient)).padding(16.dp)) {
+                        Text(local.format(DateTimeFormatter.ofPattern("EEE, MMM d · HH:mm")), color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(event.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        event.eventLocation?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                        Text(event.body.take(240))
+                        announcements.imageLinks[event.id]?.let { RemoteImage(it, Modifier.fillMaxWidth().heightIn(max = 220.dp)) }
+                        Text("In " + java.time.Duration.between(Instant.now(), time).toDays().coerceAtLeast(0) + " days", style = MaterialTheme.typography.labelMedium)
+                        Row {
+                            Button(enabled = !state.busy, onClick = { viewModel.toggle(event.id) }) { Text(if (event.id in state.attending) "Going" else "RSVP") }
+                            TextButton(onClick = {
+                                val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
+                                    .putExtra(CalendarContract.Events.TITLE, event.title)
+                                    .putExtra(CalendarContract.Events.EVENT_LOCATION, event.eventLocation.orEmpty())
+                                    .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, time.toEpochMilli())
+                                runCatching { context.startActivity(intent) }
+                            }) { Text("Calendar") }
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                }
+            }
+        }
+    }
+}

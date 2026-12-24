@@ -21,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import org.ekusa.ekusapp.core.design.EkusBrandColors
 import org.ekusa.ekusapp.feature.status.PhotoStatusStrip
 import androidx.compose.foundation.layout.Arrangement
@@ -79,9 +81,10 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
             }
         }
         state.error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
+        if (state.cached) item { Text("Showing saved public posts", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         state.info?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.primary) } }
         if (state.loading && state.posts.isEmpty()) {
-            item { CircularProgressIndicator(modifier = Modifier.padding(16.dp)) }
+            item { org.ekusa.ekusapp.core.design.CommunitySkeleton() }
         } else if (state.posts.isEmpty()) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
@@ -238,7 +241,8 @@ private fun FeedPostCard(
             if (post.body.isNotBlank()) Text(post.body, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
             imageKey?.let {
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                    RemoteImage(it, Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 400.dp), contentScale = ContentScale.Fit)
+                    RemoteImage(it, Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 400.dp), contentScale = ContentScale.Fit,
+                        publicCache = post.visibility == "public" && post.moderationState == "visible")
                 }
             }
             if (post.moderationState != "visible") {
@@ -251,7 +255,9 @@ private fun FeedPostCard(
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onLike) {
-                        Icon(if (post.viewerLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = if (post.viewerLiked) "Unlike" else "Like", tint = if (post.viewerLiked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        val scale by animateFloatAsState(if (post.viewerLiked) 1.15f else 1f, label = "Like")
+                        Icon(if (post.viewerLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = if (post.viewerLiked) "Unlike" else "Like", tint = if (post.viewerLiked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
                         Text(" ${post.likeCount}")
                     }
                     TextButton(onClick = onComment) {

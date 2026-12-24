@@ -11,6 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.ekusa.ekusapp.core.media.ProfilePhotoCrop
@@ -34,7 +37,7 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, viewModel: Pr
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (state.loading) CircularProgressIndicator()
+        if (state.loading) org.ekusa.ekusapp.core.design.CommunitySkeleton()
         state.profile?.let { profile ->
             if (settings) {
                 Text("Privacy", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -70,6 +73,50 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, viewModel: Pr
                     }
                 }
                 OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
+                state.stats?.let { stats ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        listOf(stats.posts to "Posts", stats.followers to "Followers", stats.following to "Following").forEach { (count, label) ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(count.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Text(label, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+                var selectedPost by remember { mutableStateOf<ProfilePost?>(null) }
+                Text("Highlights", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                if (state.highlights.isEmpty()) Text("Open a post below to add it to highlights.", style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    state.posts.filter { it.id in state.highlights }.forEach { post ->
+                        Box(Modifier.size(76.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer)
+                            .clickable { selectedPost = post }, contentAlignment = Alignment.Center) {
+                            val image = state.postImages[post.id]
+                            if (image != null) RemoteImage(image, Modifier.fillMaxSize()) else Text(post.body.take(18), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                Text("Your posts", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("${state.posts.size} recent posts", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                state.posts.chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { post ->
+                            Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.secondaryContainer).clickable { selectedPost = post }.padding(6.dp)) {
+                                val image = state.postImages[post.id]
+                                if (image != null) RemoteImage(image, Modifier.fillMaxSize(), "Post photo")
+                                else Text(post.body, maxLines = 4, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                selectedPost?.let { post ->
+                    AlertDialog(onDismissRequest = { selectedPost = null }, title = { Text("Your post") },
+                        text = { Column { state.postImages[post.id]?.let { RemoteImage(it, Modifier.fillMaxWidth()) }; Text(post.body) } },
+                        confirmButton = { TextButton(onClick = { viewModel.toggleHighlight(post.id); selectedPost = null }) {
+                            Text(if (post.id in state.highlights) "Remove highlight" else "Add highlight")
+                        } }, dismissButton = { TextButton(onClick = { selectedPost = null }) { Text("Close") } })
+                }
                 if (state.followRequests.isNotEmpty()) {
                     Text("Follow requests", style = MaterialTheme.typography.titleLarge)
                     state.followRequests.forEach { request ->

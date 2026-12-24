@@ -8,6 +8,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import io.github.jan.supabase.postgrest.rpc
@@ -41,6 +42,10 @@ import org.ekusa.ekusapp.feature.membership.MemberProfile
 import android.net.Uri
 import org.ekusa.ekusapp.core.media.ImageStore
 import android.graphics.Bitmap
+import org.ekusa.ekusapp.feature.profile.ProfilePost
+
+@Serializable
+private data class PublicHighlight(@SerialName("post_id") val postId: String)
 
 data class MessagingState(
     val loading: Boolean = true,
@@ -132,6 +137,16 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
             put("search_text", username); put("page_size", 80)
         }).decodeList<MemberProfile>().firstOrNull { it.id == id }
     }.getOrNull()
+
+    suspend fun publicHighlights(id: String): Pair<List<ProfilePost>, Map<String, String>> = runCatching {
+        val ids = supabase.from("profile_highlights").select(Columns.list("post_id")) {
+            filter { eq("member_id", id) }
+        }.decodeList<PublicHighlight>().map { it.postId }.toSet()
+        val posts = if (ids.isEmpty()) emptyList() else supabase.from("posts").select(Columns.list("id", "body")) {
+            filter { eq("author_id", id) }
+        }.decodeList<ProfilePost>().filter { it.id in ids }
+        posts to images.links("post", posts.map { it.id })
+    }.getOrElse { emptyList<ProfilePost>() to emptyMap() }
 
     fun startDirectMember(member: MemberProfile) {
         viewModelScope.launch {

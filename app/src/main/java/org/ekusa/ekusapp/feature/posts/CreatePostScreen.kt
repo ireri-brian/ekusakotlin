@@ -1,9 +1,6 @@
 package org.ekusa.ekusapp.feature.posts
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import org.ekusa.ekusapp.core.design.EkusBrandColors
 import org.ekusa.ekusapp.feature.status.InstantComposer
+import org.ekusa.ekusapp.core.media.FullScreenPhotoEditor
 
 @Composable
 fun CreatePostScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
@@ -57,9 +55,7 @@ fun CreatePostScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
     var visibility by rememberSaveable { mutableStateOf("public") }
     var comments by rememberSaveable { mutableStateOf("everyone") }
     var photo by rememberSaveable { mutableStateOf<String?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) photo = uri.toString()
-    }
+    var editingPhoto by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.info) {
         if (state.info == "Post shared.") { body = ""; photo = null }
     }
@@ -116,8 +112,8 @@ fun CreatePostScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
                         }
                     }
                     Row {
-                        TextButton(enabled = !state.saving, onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                            Text(if (photo == null) "Choose photo" else "Change photo")
+                        TextButton(enabled = !state.saving, onClick = { editingPhoto = true }) {
+                            Text(if (photo == null) "Camera / edit photo" else "Edit photo")
                         }
                         if (photo != null) TextButton(enabled = !state.saving, onClick = { photo = null }) { Text("Remove") }
                     }
@@ -148,4 +144,9 @@ fun CreatePostScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
             }
         }
     }
+    if (editingPhoto) FullScreenPhotoEditor(
+        initial = photo?.let(Uri::parse),
+        onDone = { photo = it.toString(); editingPhoto = false },
+        onClose = { editingPhoto = false },
+    )
 }
