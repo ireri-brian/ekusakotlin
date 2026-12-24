@@ -17,6 +17,7 @@ object EkusBrandColors {
     val Violet = Color(0xFF7555D9)
     val Coral = Color(0xFFE84A79)
     val loginGradient = listOf(Color(0xFF1458CF), Color(0xFF6850D5), Color(0xFFD94D83))
+    val loginSurfaceGradient = listOf(Color(0xFFE1EEFF), Color(0xFFEDE6FF), Color(0xFFFFE5EF))
 }
 
 private val LightColors = lightColorScheme(

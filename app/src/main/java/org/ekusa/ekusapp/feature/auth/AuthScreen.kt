@@ -84,7 +84,7 @@ fun AuthScreen(state: AuthUiState, viewModel: AuthViewModel, internetAvailable: 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Brush.linearGradient(EkusBrandColors.loginGradient))
+                    .background(Brush.linearGradient(EkusBrandColors.loginSurfaceGradient))
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -92,18 +92,18 @@ fun AuthScreen(state: AuthUiState, viewModel: AuthViewModel, internetAvailable: 
                     Image(
                         painter = painterResource(R.drawable.ekusa_logo),
                         contentDescription = "EKUSA logo",
-                        modifier = Modifier.size(76.dp).clip(RoundedCornerShape(18.dp)),
+                        modifier = Modifier.size(76.dp),
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("EKUSA", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
-                        Text("Embu Kimathi University", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.9f))
-                        Text("Students Association", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.9f))
+                        Text("EKUSA", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color(0xFF102A56))
+                        Text("Embu Kimathi University", style = MaterialTheme.typography.bodySmall, color = Color(0xFF24436A))
+                        Text("Students Association", style = MaterialTheme.typography.bodySmall, color = Color(0xFF24436A))
                     }
                 }
                 Text(
                     "Growing into greatness, together.",
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
+                    color = Color(0xFF102A56),
                     fontWeight = FontWeight.SemiBold,
                 )
             }
