@@ -73,7 +73,6 @@ import org.ekusa.ekusapp.core.network.userMessage
 import javax.inject.Inject
 
 @Serializable
-@kotlinx.serialization.Serializable
 data class PhotoStatus(
     val id: String,
     @SerialName("author_id") val authorId: String,
