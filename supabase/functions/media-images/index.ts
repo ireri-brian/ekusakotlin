@@ -11,6 +11,8 @@ const r2 = new S3Client({
   region: 'auto',
   endpoint: `https://${env('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com`,
   credentials: { accessKeyId: env('R2_ACCESS_KEY_ID'), secretAccessKey: env('R2_SECRET_ACCESS_KEY') },
+  requestChecksumCalculation: 'WHEN_REQUIRED',
+  responseChecksumValidation: 'WHEN_REQUIRED',
 })
 const bucket = env('R2_BUCKET_NAME')
 const admin = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'))
@@ -48,8 +50,13 @@ Deno.serve(async (request) => {
         if (error || !allowed) return reply(404, 'Image unavailable.')
       }
       const object = await r2.send(new GetObjectCommand({ Bucket: bucket, Key: key }))
-      return new Response(object.Body!.transformToWebStream(), {
-        headers: { 'Content-Type': object.ContentType || 'application/octet-stream', 'Cache-Control': once ? 'no-store' : 'private, max-age=60' },
+      const bytes = await object.Body!.transformToByteArray()
+      return new Response(bytes, {
+        headers: {
+          'Content-Type': object.ContentType || 'application/octet-stream',
+          'Content-Length': String(bytes.byteLength),
+          'Cache-Control': once ? 'no-store' : 'private, max-age=60',
+        },
       })
     }
     if (request.method !== 'POST') return reply(405, 'Method not allowed.')

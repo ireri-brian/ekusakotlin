@@ -132,12 +132,22 @@ class ImageStore @Inject constructor(
                 return@withContext null
             }
             val bytes = request.inputStream.use { it.readBytes() }
-            if (cacheKey != null && bytes.size <= IMAGE_LIMIT) offline.put(cacheUser, cacheKey, bytes)
+            if (bytes.isEmpty()) {
+                android.util.Log.w("ImageStore", "Media download returned empty body")
+                return@withContext null
+            }
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                android.util.Log.w("ImageStore", "Media download was not a decodable image (${bytes.size} bytes)")
+                if (cacheKey != null) offline.remove(cacheUser, cacheKey)
+                return@withContext null
+            }
             var sample = 1
             while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            if (decoded != null && cacheKey != null && bytes.size <= IMAGE_LIMIT) offline.put(cacheUser, cacheKey, bytes)
+            decoded
         } finally { request.disconnect() }
     }
 
