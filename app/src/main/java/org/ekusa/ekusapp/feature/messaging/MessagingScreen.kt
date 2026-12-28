@@ -95,6 +95,9 @@ private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
     var groupDialog by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var profile by remember { mutableStateOf<ProfileTarget?>(null) }
+    var noteTarget by remember { mutableStateOf<MessageNote?>(null) }
+    var noteEditor by remember { mutableStateOf(false) }
+    var noteDraft by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(Unit) {
         while (true) { delay(20_000); viewModel.refreshInbox(silent = true) }
     }
@@ -121,6 +124,29 @@ private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
             if (searchOpen) {
                 OutlinedTextField(search, { search = it }, singleLine = true, placeholder = { Text("Search conversations") },
                     shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
+            }
+            if (!searchOpen) {
+                val myId = viewModel.currentUserId()
+                val myNote = state.notes.firstOrNull { it.authorId == myId }
+                Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                    Column(Modifier.width(68.dp).clickable { noteDraft = myNote?.body.orEmpty(); noteEditor = true }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(contentAlignment = Alignment.BottomEnd) {
+                            InitialAvatar("You")
+                            Text("+", Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primary).padding(horizontal = 5.dp), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Text(if (myNote == null) "Your note" else myNote.body, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                    }
+                    state.notes.filter { it.authorId != myId }.forEach { note ->
+                        Column(Modifier.width(68.dp).clickable { noteTarget = note }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(48.dp).clip(CircleShape).background(Brush.linearGradient(org.ekusa.ekusapp.core.design.EkusBrandColors.loginGradient)).padding(2.dp)
+                                .clip(CircleShape).background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
+                                Text(note.fullName.firstOrNull()?.uppercase() ?: "E", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            }
+                            Text(note.body, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
             }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (state.loading && state.conversations.isEmpty()) org.ekusa.ekusapp.core.design.CommunitySkeleton()
@@ -162,6 +188,19 @@ private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
             Icon(Icons.Outlined.Edit, "Start a message")
         }
     }
+    if (noteEditor) AlertDialog(onDismissRequest = { noteEditor = false }, title = { Text("Your note") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(noteDraft, { noteDraft = it.take(60) }, label = { Text("Share a thought") }, supportingText = { Text("${noteDraft.length}/60 · disappears after 24 hours") }, singleLine = true)
+            Text("Only people you’ve chatted with can see your note.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } },
+        confirmButton = { TextButton(onClick = { viewModel.saveNote(noteDraft); noteEditor = false }) { Text("Save") } },
+        dismissButton = { Row {
+            if (state.notes.any { it.authorId == viewModel.currentUserId() }) TextButton(onClick = { viewModel.saveNote(""); noteEditor = false }) { Text("Remove") }
+            TextButton(onClick = { noteEditor = false }) { Text("Cancel") }
+        } })
+    noteTarget?.let { note -> AlertDialog(onDismissRequest = { noteTarget = null },
+        title = { Text(note.fullName) }, text = { Text(note.body, style = MaterialTheme.typography.titleMedium) },
+        confirmButton = { TextButton(onClick = { noteTarget = null }) { Text("Close") } }) }
     if (newMessage) {
         var query by rememberSaveable { mutableStateOf("") }
         val searchFocus = remember { FocusRequester() }

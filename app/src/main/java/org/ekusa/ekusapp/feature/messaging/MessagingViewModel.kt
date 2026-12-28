@@ -74,6 +74,16 @@ data class MessagingState(
     val draftVersion: Int = 0,
     val error: String? = null,
     val info: String? = null,
+    val notes: List<MessageNote> = emptyList(),
+)
+
+@Serializable
+data class MessageNote(
+    @SerialName("author_id") val authorId: String,
+    @SerialName("full_name") val fullName: String,
+    val username: String,
+    val body: String,
+    @SerialName("expires_at") val expiresAt: String,
 )
 
 @Serializable
@@ -97,6 +107,14 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
     private val mutableState = MutableStateFlow(MessagingState())
     val state: StateFlow<MessagingState> = mutableState.asStateFlow()
     fun currentUserId(): String? = userId ?: supabase.auth.currentSessionOrNull()?.user?.id
+    fun saveNote(text: String) {
+        val clean = text.trim().take(60)
+        viewModelScope.launch {
+            runCatching { supabase.postgrest.rpc("set_message_note", buildJsonObject { put("note_text", clean) }) }
+                .onSuccess { refreshInbox(silent = true) }
+                .onFailure { mutableState.value = mutableState.value.copy(error = it.userMessage("Could not save your note.")) }
+        }
+    }
     private var userId: String? = null
     private var realtimeChannel: RealtimeChannel? = null
     private var realtimeCollector: Job? = null
@@ -113,6 +131,8 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
 
     fun refreshInbox(silent: Boolean = false) {
         viewModelScope.launch {
+            runCatching { supabase.postgrest.rpc("get_message_notes").decodeList<MessageNote>() }
+                .onSuccess { mutableState.value = mutableState.value.copy(notes = it) }
             if (!silent) mutableState.value = mutableState.value.copy(loading = true, error = null)
             try {
                 userId = supabase.auth.currentSessionOrNull()?.user?.id ?: offline.activeUser()
