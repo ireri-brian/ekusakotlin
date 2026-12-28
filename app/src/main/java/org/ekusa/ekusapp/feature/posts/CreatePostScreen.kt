@@ -96,7 +96,7 @@ fun CreatePostScreen(initialMode: String = "choose", viewModel: SocialFeedViewMo
             TextButton(onClick = { mode = "choose" }) { Text("Creation options") }
         }
         if (mode == "instant") {
-            InstantComposer()
+            InstantComposer(openCameraImmediately = true)
         } else if (mode == "post") {
             Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -56,6 +56,7 @@ import java.io.File
 fun InstantComposer(
     viewModel: PhotoStatusViewModel = hiltViewModel(),
     onPublished: () -> Unit = {},
+    openCameraImmediately: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -106,6 +107,25 @@ fun InstantComposer(
         }
     }
 
+    fun launchCamera() {
+        cameraError = null
+        try {
+            val directory = File(context.cacheDir, "instant").apply { mkdirs() }
+            val file = File.createTempFile("story_", ".jpg", directory)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.instant-files", file)
+            pendingCamera = uri.toString()
+            camera.launch(uri)
+        } catch (_: Exception) {
+            discardCamera(pendingCamera)
+            pendingCamera = null
+            cameraError = "Could not open the camera. Try choosing a photo."
+        }
+    }
+
+    LaunchedEffect(openCameraImmediately) {
+        if (openCameraImmediately && selected == null) launchCamera()
+    }
+
     LaunchedEffect(state.published) {
         if (state.published) {
             discardCamera(selected)
@@ -132,20 +152,7 @@ fun InstantComposer(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(enabled = !state.saving && !preparing, onClick = {
-                cameraError = null
-                try {
-                    val directory = File(context.cacheDir, "instant").apply { mkdirs() }
-                    val file = File.createTempFile("story_", ".jpg", directory)
-                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.instant-files", file)
-                    pendingCamera = uri.toString()
-                    camera.launch(uri)
-                } catch (error: Exception) {
-                    discardCamera(pendingCamera)
-                    pendingCamera = null
-                    cameraError = "Could not open the camera. Try choosing a photo."
-                }
-            }) {
+            OutlinedButton(enabled = !state.saving && !preparing, onClick = ::launchCamera) {
                 androidx.compose.material3.Icon(Icons.Outlined.CameraAlt, contentDescription = null)
                 Text(" Camera")
             }
