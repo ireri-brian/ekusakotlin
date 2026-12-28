@@ -12,6 +12,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Send
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,7 +24,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
-fun VoiceComposer(enabled: Boolean, onActiveChanged: (Boolean) -> Unit, onSend: (File) -> Unit) {
+fun VoiceComposer(enabled: Boolean, hasText: Boolean = false, onSendText: () -> Unit = {}, onActiveChanged: (Boolean) -> Unit, onSend: (File) -> Unit) {
     val context = LocalContext.current
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordingFile by remember { mutableStateOf<File?>(null) }
@@ -97,7 +100,7 @@ fun VoiceComposer(enabled: Boolean, onActiveChanged: (Boolean) -> Unit, onSend: 
             ready?.delete()
         }
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.widthIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         when {
             recorder != null -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -119,10 +122,16 @@ fun VoiceComposer(enabled: Boolean, onActiveChanged: (Boolean) -> Unit, onSend: 
                 TextButton(enabled = enabled, onClick = { ready?.delete(); ready = null }) { Text("Discard") }
                 Button(enabled = enabled, onClick = { ready?.let(onSend) }) { Text("Send") }
             }
-            else -> TextButton(enabled = enabled, onClick = {
-                if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) start()
+            else -> IconButton(enabled = enabled, onClick = {
+                if (hasText) onSendText()
+                else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) start()
                 else permission.launch(Manifest.permission.RECORD_AUDIO)
-            }) { Text("Record voice message") }
+            }, modifier = Modifier.size(52.dp), colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = if (hasText) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
+                contentColor = androidx.compose.ui.graphics.Color.White)) {
+                if (hasText) Icon(Icons.Outlined.Send, "Send message")
+                else Icon(Icons.Outlined.Mic, "Record voice message")
+            }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }

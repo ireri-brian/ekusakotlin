@@ -3,6 +3,7 @@ package org.ekusa.ekusapp.core.media
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import android.net.Uri
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -48,6 +49,10 @@ class ImageStore @Inject constructor(
     private val supabase: SupabaseClient,
     private val offline: org.ekusa.ekusapp.core.data.OfflineCache,
 ) {
+    // Shared across every RemoteImage instance so paging away and back does not download or decode again.
+    private val memory = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
     private fun connection(suffix: String): HttpURLConnection {
         val token = supabase.auth.currentSessionOrNull()?.accessToken ?: error("Please sign in again.")
         return (URL("${BuildConfig.SUPABASE_URL.trimEnd('/')}/functions/v1/media-images$suffix").openConnection() as HttpURLConnection).apply {
@@ -87,16 +92,19 @@ class ImageStore @Inject constructor(
     }
 
     suspend fun bitmap(key: String): Bitmap? = withContext(Dispatchers.IO) {
+        synchronized(memory) { memory.get(key) }?.let { return@withContext it }
         val user = supabase.auth.currentSessionOrNull()?.user?.id ?: offline.activeUser()
         val cacheKey = "image:$key"
-        if (!org.ekusa.ekusapp.core.network.hasInternetConnection(context)) {
-            return@withContext offline.get(user, cacheKey)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        // Read the encrypted disk cache first even online. Cached media remains stable across navigation.
+        val cached = offline.get(user, cacheKey)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        if (cached != null) {
+            synchronized(memory) { memory.put(key, cached) }
+            return@withContext cached
         }
-        try {
-            fetchBitmap("?key=" + URLEncoder.encode(key, "UTF-8"), user, cacheKey)
-        } catch (error: java.io.IOException) {
-            offline.get(user, cacheKey)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-        }
+        if (!org.ekusa.ekusapp.core.network.hasInternetConnection(context)) return@withContext null
+        val downloaded = fetchBitmap("?key=" + URLEncoder.encode(key, "UTF-8"), user, cacheKey)
+        if (downloaded != null) synchronized(memory) { memory.put(key, downloaded) }
+        downloaded
     }
 
     /** Public and private images use the same encrypted, account-scoped cache. */
@@ -122,6 +130,8 @@ class ImageStore @Inject constructor(
     }
 
     suspend fun openOnce(messageId: String): Bitmap? = fetchBitmap("?once=" + URLEncoder.encode(messageId, "UTF-8"))
+
+    fun clearMemory() = synchronized(memory) { memory.evictAll() }
 
     private suspend fun fetchBitmap(query: String, cacheUser: String? = null, cacheKey: String? = null): Bitmap? = withContext(Dispatchers.IO) {
         val request = connection(query)

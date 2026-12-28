@@ -419,11 +419,6 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
             }
         }
         mediaError?.let { Text(it, Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error) }
-        if ((text.isBlank() && photo == null) || voiceActive) key(conversationId, state.draftVersion) {
-            VoiceComposer(enabled = !state.sending, onActiveChanged = { voiceActive = it }) { file ->
-                viewModel.sendVoice(file, reply?.id, lifetime)
-            }
-        }
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box {
@@ -459,14 +454,16 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                     disabledIndicatorColor = Color.Transparent))
-            FilledIconButton(enabled = !state.sending && !preparing && !voiceActive && (text.isNotBlank() || photo != null),
-                onClick = {
+            key(conversationId, state.draftVersion) {
+                VoiceComposer(enabled = !state.sending && !preparing && !voiceActive,
+                    hasText = text.isNotBlank() || photo != null,
+                    onSendText = {
                     haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                     viewModel.sendDraft(text, photo?.let { Uri.parse(it) }, reply?.id, lifetime, once)
-                },
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = tone.color, contentColor = Color.White)) {
-                if (state.sending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
-                else Icon(Icons.Outlined.Send, "Send message")
+                    },
+                    onActiveChanged = { voiceActive = it },
+                    onSend = { file -> viewModel.sendVoice(file, reply?.id, lifetime) },
+                )
             }
         }
     }
@@ -595,7 +592,7 @@ private fun ChatBubble(
                         }
                         message.kind == "photo" -> {
                             if (imageKey != null) ChatPhotoImage(
-                                Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(12.dp))
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                     .clickable { showPhoto = true }, key = imageKey)
                             else TextButton(onClick = onRetryPhoto) { Text("Photo unavailable Â· Retry") }
                             if (message.body.isNotBlank()) Text(message.body, style = MaterialTheme.typography.bodyLarge)

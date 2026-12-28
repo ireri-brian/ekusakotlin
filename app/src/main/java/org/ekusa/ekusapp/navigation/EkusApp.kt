@@ -199,7 +199,7 @@ private fun MainNavigation(
     var createMenu by remember { mutableStateOf(false) }
     Scaffold(
         floatingActionButton = {
-            if (currentRoute != "create" && currentRoute != "compose-post" && currentRoute != "compose-instant" && currentRoute != "community-search" && currentRoute != "saved-collections" && !chatOpen) {
+            if (currentRoute != "messages" && currentRoute != "create" && currentRoute != "compose-post" && currentRoute != "compose-instant" && currentRoute != "community-search" && currentRoute != "saved-collections" && !chatOpen) {
                 Box {
                     FloatingActionButton(onClick = {
                         haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
@@ -234,10 +234,16 @@ private fun MainNavigation(
                         selected = currentRoute == destination.route,
                         onClick = {
                             haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                            navController.navigate(destination.route) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
+                            if (destination.route == "home") {
+                                if (currentRoute != "home" && !navController.popBackStack("home", inclusive = false)) {
+                                    navController.navigate("home") { launchSingleTop = true }
+                                }
+                            } else {
+                                navController.navigate(destination.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
                             }
                         },
                         icon = {

@@ -178,6 +178,21 @@ class AnnouncementViewModel @Inject constructor(private val supabase: SupabaseCl
         }
     }
 
+    fun setArchived(item: Announcement, archived: Boolean) {
+        viewModelScope.launch {
+            try {
+                supabase.postgrest.rpc("set_announcement_archived", buildJsonObject {
+                    put("target_id", item.id); put("should_archive", archived)
+                })
+                cache.invalidate()
+                mutableState.value = mutableState.value.copy(info = if (archived) "Announcement archived." else "Announcement restored.", error = null)
+                refresh()
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not update announcement."))
+            }
+        }
+    }
+
     fun loadReaders(item: Announcement) {
         viewModelScope.launch {
             try {

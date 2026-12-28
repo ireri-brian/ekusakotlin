@@ -22,10 +22,25 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.ekusa.ekusapp.core.media.ProfilePhotoCrop
 import org.ekusa.ekusapp.core.media.RemoteImage
+import org.ekusa.ekusapp.core.media.ImagePickerButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.PeopleOutline
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.BookmarkRemove
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ProfileEditorScreen(userId: String, settings: Boolean = false, collapsed: Boolean = false, viewModel: ProfileEditorViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf(false) }
     var savingEdits by remember { mutableStateOf(false) }
     var name by remember(state.profile?.id) { mutableStateOf(state.profile?.fullName.orEmpty()) }
@@ -56,33 +71,73 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, collapsed: Bo
                 }
                 Button(enabled = !state.saving, onClick = { viewModel.save(profile.fullName, profile.username, profile.bio, if (isPrivate) "private" else "public") }) { Text("Save settings") }
             } else if (editing) {
-                Text("Edit profile", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                profile.avatarObjectKey?.let { RemoteImage(it, Modifier.size(88.dp).clip(CircleShape), "Current profile photo") }
-                ProfilePhotoCrop { uri -> if (!state.saving) viewModel.updatePhoto(uri) }
-                Text("Choose a square crop for your profile photo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(name, { name = it }, label = { Text("Full name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(username, { username = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(bio, { bio = it.take(500) }, label = { Text("Bio") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-                Button(enabled = !state.saving, onClick = { savingEdits = true; viewModel.save(name, username, bio, profile.visibility) }, modifier = Modifier.fillMaxWidth()) { Text("Save profile") }
-                TextButton(onClick = { editing = false }) { Text("Done") }
+                Text("Make it yours", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Update how you appear to the EKUSA community.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Profile cover", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Box(Modifier.fillMaxWidth().height(138.dp).clip(RoundedCornerShape(20.dp))
+                            .background(Brush.linearGradient(EkusBrandColors.loginGradient))) {
+                            profile.coverObjectKey?.let { RemoteImage(it, Modifier.fillMaxSize(), "Profile cover preview", ContentScale.Crop) }
+                            Box(Modifier.align(Alignment.BottomStart).padding(12.dp).size(52.dp).clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface).padding(3.dp).clip(CircleShape)) {
+                                if (profile.avatarObjectKey != null) RemoteImage(profile.avatarObjectKey, Modifier.fillMaxSize().clip(CircleShape), "Avatar on cover", ContentScale.Crop)
+                                else Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                                    Text(name.firstOrNull()?.uppercase() ?: "E", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        ImagePickerButton(null, onSelected = { uri -> if (uri != null && !state.saving) viewModel.updateCoverPhoto(uri) }, enabled = !state.saving)
+                        Text("A landscape photo works best. Your avatar will sit over the cover.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Profile photo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Box(Modifier.size(76.dp).clip(CircleShape).background(Brush.sweepGradient(EkusBrandColors.loginGradient)).padding(3.dp).clip(CircleShape)) {
+                                profile.avatarObjectKey?.let { RemoteImage(it, Modifier.fillMaxSize().clip(CircleShape), "Current profile photo", ContentScale.Crop) }
+                            }
+                            Column(Modifier.weight(1f)) {
+                                ProfilePhotoCrop { uri -> if (!state.saving) viewModel.updatePhoto(uri) }
+                                Text("Square crop", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+                Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("About you", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        OutlinedTextField(name, { name = it }, label = { Text("Full name") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+                        OutlinedTextField(username, { username = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+                        OutlinedTextField(bio, { bio = it.take(500) }, label = { Text("Bio") }, placeholder = { Text("A little about you…") }, minLines = 3, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+                        Text("${bio.length} / 500", Modifier.align(Alignment.End), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Button(enabled = !state.saving, onClick = { savingEdits = true; viewModel.save(name, username, bio, profile.visibility) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(18.dp)) {
+                    Text(if (state.saving) "Saving profile…" else "Save profile")
+                }
+                TextButton(onClick = { editing = false }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Cancel") }
             } else {
                 val headerTint = org.ekusa.ekusapp.core.design.PhotoTint(profile.avatarObjectKey, MaterialTheme.colorScheme.primary)
+                var avatarExpanded by remember(profile.avatarObjectKey) { mutableStateOf(false) }
                 Column(
                     Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(Modifier.fillMaxWidth().height(if (collapsed) 32.dp else 88.dp).clip(RoundedCornerShape(20.dp))
-                        .background(Brush.horizontalGradient(listOf(headerTint,
-                            MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.tertiary))),
+                    Box(Modifier.fillMaxWidth().height(if (collapsed) 32.dp else 150.dp).clip(RoundedCornerShape(20.dp))
+                        .background(Brush.horizontalGradient(listOf(headerTint, MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.tertiary))),
                         contentAlignment = Alignment.CenterEnd) {
+                        profile.coverObjectKey?.let { RemoteImage(it, Modifier.fillMaxSize(), "Profile cover photo", ContentScale.Crop) }
                         Text("EKUSA", Modifier.padding(end = 16.dp), color = androidx.compose.ui.graphics.Color.White.copy(alpha = .8f),
                             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
                     Box(
                         Modifier.size(116.dp).clip(CircleShape)
                             .background(Brush.sweepGradient(EkusBrandColors.loginGradient)).padding(4.dp)
-                            .clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                            .clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).clickable { avatarExpanded = true },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(profile.fullName.firstOrNull()?.uppercase() ?: "E", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -92,6 +147,24 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, collapsed: Bo
                     Text("@${profile.username}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
                     if (profile.bio.isNotBlank()) Text(profile.bio, style = MaterialTheme.typography.bodyLarge)
                     Text("${profile.courseDepartment} · Year ${profile.studyYear}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (avatarExpanded) androidx.compose.ui.window.Dialog(onDismissRequest = { avatarExpanded = false },
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+                    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = .94f)).padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { avatarExpanded = false }) { Text("Close", color = androidx.compose.ui.graphics.Color.White) }
+                        }
+                        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(28.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                                Text(profile.fullName.firstOrNull()?.uppercase() ?: "E", style = MaterialTheme.typography.displayLarge)
+                                profile.avatarObjectKey?.let { RemoteImage(it, Modifier.fillMaxSize(), "Expanded profile picture", ContentScale.Fit, showStatus = true) }
+                            }
+                        }
+                        Button(onClick = { avatarExpanded = false; editing = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                            shape = RoundedCornerShape(18.dp)) { Text("Change profile picture") }
+                    }
                 }
                 state.stats?.let { stats ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -106,6 +179,8 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, collapsed: Bo
                 }
                 OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
                 var selectedPost by remember { mutableStateOf<ProfilePost?>(null) }
+                var deleteTarget by remember { mutableStateOf<ProfilePost?>(null) }
+                var savingImage by remember { mutableStateOf(false) }
                 Text("Highlights", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 if (state.highlights.isEmpty()) Text("Open a post below to add it to highlights.", style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -137,8 +212,46 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, collapsed: Bo
                         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
                         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            TextButton(onClick = { selectedPost = null }) { Text("Back to profile") }
-                            Text("Your post", style = MaterialTheme.typography.headlineSmall)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { selectedPost = null }) { Text("‹ Profile") }
+                                Spacer(Modifier.weight(1f))
+                                Text("POST", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                var menu by remember(post.id) { mutableStateOf(false) }
+                                Box {
+                                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreHoriz, "Post options") }
+                                    DropdownMenu(menu, { menu = false }) {
+                                        DropdownMenuItem(text = { Text("Save image to device") }, leadingIcon = { Icon(Icons.Outlined.Download, null) }, onClick = {
+                                            menu = false
+                                            val key = state.postImages[post.id] ?: return@DropdownMenuItem
+                                            savingImage = true
+                                            scope.launch {
+                                                val saved = withContext(Dispatchers.IO) { runCatching {
+                                                    val bitmap = org.ekusa.ekusapp.core.media.imageStore(context).bitmap(key) ?: error("Image unavailable")
+                                                    val values = android.content.ContentValues().apply {
+                                                        put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "EKUSA_${post.id}.jpg")
+                                                        put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                                                        if (android.os.Build.VERSION.SDK_INT >= 29) put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/EKUSA")
+                                                    }
+                                                    val uri = context.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("Could not save")
+                                                    context.contentResolver.openOutputStream(uri)?.use { check(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 94, it)) }
+                                                }.isSuccess }
+                                                savingImage = false
+                                                android.widget.Toast.makeText(context, if (saved) "Saved to Pictures/EKUSA" else "Could not save image", android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        }, enabled = state.postImages[post.id] != null)
+                                        DropdownMenuItem(text = { Text(if (post.visibility == "public") "Make followers only" else "Make public") },
+                                            leadingIcon = { Icon(if (post.visibility == "public") Icons.Outlined.PeopleOutline else Icons.Outlined.Public, null) }, onClick = {
+                                                menu = false; viewModel.changePostVisibility(post.id, if (post.visibility == "public") "followers" else "public")
+                                            })
+                                        DropdownMenuItem(text = { Text(if (post.id in state.highlights) "Remove highlight" else "Add to highlight") },
+                                            leadingIcon = { Icon(if (post.id in state.highlights) Icons.Outlined.BookmarkRemove else Icons.Outlined.BookmarkAdd, null) }, onClick = {
+                                                menu = false; viewModel.toggleHighlight(post.id)
+                                            })
+                                        DropdownMenuItem(text = { Text("Delete post", color = MaterialTheme.colorScheme.error) },
+                                            leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) }, onClick = { menu = false; deleteTarget = post })
+                                    }
+                                }
+                            }
                             val index = state.posts.indexOfFirst { it.id == post.id }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 TextButton(enabled = index > 0, onClick = { selectedPost = state.posts[index - 1] }) { Text("Previous") }
@@ -153,13 +266,20 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, collapsed: Bo
                                 }
                                 if (zoomed) org.ekusa.ekusapp.core.design.ImmersiveGallery(listOf(image)) { zoomed = false }
                             }
-                            Text(post.body, Modifier.weight(1f, fill = false))
-                            Button(onClick = { viewModel.toggleHighlight(post.id); selectedPost = null }) {
-                                Text(if (post.id in state.highlights) "Remove highlight" else "Add highlight")
+                            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("${profile.fullName}  ·  @${profile.username}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                    Text(post.body, style = MaterialTheme.typography.bodyLarge, lineHeight = MaterialTheme.typography.bodyLarge.lineHeight)
+                                    if (savingImage) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                }
                             }
                         }
                     }
                 }
+                deleteTarget?.let { target -> AlertDialog(onDismissRequest = { deleteTarget = null },
+                    title = { Text("Delete this post?") }, text = { Text("This removes it from your profile and the community feed.") },
+                    confirmButton = { TextButton(onClick = { viewModel.deletePost(target.id); deleteTarget = null; selectedPost = null }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+                    dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } }) }
                 if (state.followRequests.isNotEmpty()) {
                     Text("Follow requests", style = MaterialTheme.typography.titleLarge)
                     state.followRequests.forEach { request ->

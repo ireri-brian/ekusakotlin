@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -15,6 +16,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.CardDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,7 +67,7 @@ fun AnnouncementsScreen(
     var photo by remember { mutableStateOf<Uri?>(null) }
     var editingCover by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Announcement?>(null) }
-    val visibleAnnouncements = if (managementMode) state.announcements else state.announcements.filter { it.publishedAt != null }
+    val visibleAnnouncements = if (managementMode) state.announcements else state.announcements.filter { it.publishedAt != null && it.archivedAt == null }
 
     LaunchedEffect(state.info) {
         if (state.info == "Announcement submitted.") {
@@ -73,15 +76,21 @@ fun AnnouncementsScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column {
-                Text(if (managementMode) "Manage announcements" else "EKUSA announcements", style = MaterialTheme.typography.headlineSmall)
-                Text(if (managementMode) "Publish and manage official notices" else "Official notices and association updates", style = MaterialTheme.typography.bodyMedium)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (managementMode) TextButton(onClick = onBack) { Text("Back") }
-                else TextButton(onClick = onOpenNotifications) { Text("Notifications") }
-                TextButton(onClick = viewModel::refresh) { Text("Refresh") }
+        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)) {
+            Column(Modifier.fillMaxWidth().background(Brush.linearGradient(EkusBrandColors.loginGradient)).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (managementMode) "EKUSA · ADMIN DESK" else "EKUSA · COMMUNITY", color = androidx.compose.ui.graphics.Color.White.copy(alpha = .82f), style = MaterialTheme.typography.labelLarge)
+                    Row {
+                        if (managementMode) TextButton(onClick = onBack) { Text("Back", color = androidx.compose.ui.graphics.Color.White) }
+                        else TextButton(onClick = onOpenNotifications) { Text("Notifications", color = androidx.compose.ui.graphics.Color.White) }
+                        TextButton(onClick = viewModel::refresh) { Text("Refresh", color = androidx.compose.ui.graphics.Color.White) }
+                    }
+                }
+                Text(if (managementMode) "Announcements" else "Campus updates", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text(if (managementMode) "Publish important news and keep members informed." else "Official notices and association updates, all in one place.", color = androidx.compose.ui.graphics.Color.White.copy(alpha = .9f), style = MaterialTheme.typography.bodyMedium)
+                if (managementMode) Text("${visibleAnnouncements.size} announcement${if (visibleAnnouncements.size == 1) "" else "s"}", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelLarge)
             }
         }
         if (state.cached) Text("Showing saved announcements", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -89,38 +98,46 @@ fun AnnouncementsScreen(
         state.info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
 
         if (managementMode && state.permissions.canPublish) {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Publish announcement", style = MaterialTheme.typography.titleMedium)
-                    OutlinedTextField(title, { title = it.take(150) }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(body, { body = it.take(12000) }, label = { Text("Announcement") }, minLines = 3, maxLines = 7, modifier = Modifier.fillMaxWidth())
-                    Text("Announcement cover", style = MaterialTheme.typography.titleSmall)
-                    photo?.let {
-                        AsyncImage(model = it, contentDescription = "Cover preview",
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 220.dp), contentScale = ContentScale.Fit)
+                    Text("Create a post", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    Text("Share an update with EKUSA members.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(title, { title = it.take(150) }, label = { Text("Headline") }, placeholder = { Text("What should members know?") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+                    OutlinedTextField(body, { body = it.take(12000) }, label = { Text("Details") }, placeholder = { Text("Add the important information here…") }, minLines = 4, maxLines = 8, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${body.length} / 12000", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Category", style = MaterialTheme.typography.titleSmall)
                     }
-                    Row {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        categories.forEach { category ->
+                            FilterChip(selected = category == selectedCategory, onClick = { selectedCategory = category },
+                                label = { Text(categoryLabel(category), style = MaterialTheme.typography.labelSmall) })
+                        }
+                    }
+                    Text("Cover image", style = MaterialTheme.typography.titleSmall)
+                    photo?.let {
+                        Box(Modifier.fillMaxWidth().heightIn(min = 130.dp, max = 250.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                            AsyncImage(model = it, contentDescription = "Announcement cover preview",
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 130.dp, max = 250.dp), contentScale = ContentScale.Crop)
+                            Text("COVER PREVIEW", Modifier.align(Alignment.BottomStart).padding(10.dp)
+                                .clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .6f)).padding(horizontal = 10.dp, vertical = 5.dp),
+                                color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(enabled = !state.saving, onClick = { editingCover = true }) {
-                            Text(if (photo == null) "Upload cover image" else "Change cover")
+                            Text(if (photo == null) "＋ Add cover image" else "Change cover image")
                         }
                         if (photo != null) TextButton(onClick = { photo = null }) { Text("Remove cover") }
                     }
-                    Text("Category", style = MaterialTheme.typography.labelLarge)
-                    categories.chunked(3).forEach { row ->
-                        Row {
-                            row.forEach { category ->
-                                TextButton(onClick = { selectedCategory = category }) {
-                                    Text(if (category == selectedCategory) "✓ ${categoryLabel(category)}" else categoryLabel(category))
-                                }
-                            }
-                        }
-                    }
-                    OutlinedTextField(scheduled, { scheduled = it }, label = { Text("Schedule UTC (optional)") }, placeholder = { Text("2026-12-25T09:00:00Z") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(eventTime, { eventTime = it }, label = { Text("Event starts UTC (optional)") }, placeholder = { Text("2026-12-25T09:00:00Z") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(eventLocation, { eventLocation = it }, label = { Text("Event location (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text("Optional details", style = MaterialTheme.typography.titleSmall)
+                    OutlinedTextField(scheduled, { scheduled = it }, label = { Text("Publish later (UTC)") }, placeholder = { Text("2026-12-25T09:00:00Z") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+                    OutlinedTextField(eventTime, { eventTime = it }, label = { Text("Event start (UTC)") }, placeholder = { Text("2026-12-25T09:00:00Z") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+                    OutlinedTextField(eventLocation, { eventLocation = it }, label = { Text("Event location") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
                     Button(enabled = !state.saving && title.isNotBlank() && body.isNotBlank(), onClick = {
                         viewModel.publish(title, body, selectedCategory, scheduled, eventTime, eventLocation, photo)
-                    }) {
+                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(18.dp)) {
                         if (state.saving) CircularProgressIndicator() else Text("Publish or schedule")
                     }
                 }
@@ -145,6 +162,7 @@ fun AnnouncementsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(categoryLabel(announcement.category), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                         if (announcement.pinnedAt != null) Text("Pinned", style = MaterialTheme.typography.labelMedium)
+                        if (announcement.archivedAt != null) Text("Archived", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
                         if (announcement.scheduledFor != null && announcement.publishedAt == null) Text("Scheduled", style = MaterialTheme.typography.labelMedium)
                     }
                     Text(announcement.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -157,6 +175,10 @@ fun AnnouncementsScreen(
                         }
                         if (managementMode && state.permissions.canPin && announcement.publishedAt != null) TextButton(onClick = { viewModel.togglePinned(announcement) }) { Text(if (announcement.pinnedAt == null) "Pin" else "Unpin") }
                         if (managementMode && state.permissions.canReadership && announcement.publishedAt != null) TextButton(onClick = { readerTarget = announcement; viewModel.loadReaders(announcement) }) { Text("Readership") }
+                        if (managementMode && state.permissions.canPublish && announcement.publishedAt != null) TextButton(
+                            onClick = { viewModel.setArchived(announcement, announcement.archivedAt == null) }) {
+                            Text(if (announcement.archivedAt == null) "Archive" else "Restore")
+                        }
                         if (managementMode && state.permissions.canPublish) TextButton(onClick = { deleting = announcement }) { Text("Delete") }
                     }
                 }

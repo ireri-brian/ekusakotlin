@@ -24,6 +24,7 @@ import javax.inject.Inject
 import org.ekusa.ekusapp.feature.membership.MemberProfile
 import org.ekusa.ekusapp.core.media.ImageStore
 import android.net.Uri
+import kotlinx.serialization.json.JsonPrimitive
 
 data class ProfileEditorState(
     val loading: Boolean = true,
@@ -46,7 +47,7 @@ data class ProfileStats(val followers: Long, val following: Long, val posts: Lon
 private data class HighlightRow(@SerialName("post_id") val postId: String)
 
 @Serializable
-data class ProfilePost(val id: String, val body: String)
+data class ProfilePost(val id: String, val body: String, val visibility: String = "public")
 
 @Serializable
 private data class CachedProfile(
@@ -86,6 +87,22 @@ class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseC
         }
     }
 
+    fun updateCoverPhoto(uri: Uri) {
+        val id = memberId ?: return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(saving = true, error = null, saved = false)
+            try {
+                val key = images.upload(uri)
+                supabase.from("profiles").update(buildJsonObject { put("cover_object_key", key) }) { filter { eq("id", id) } }
+                offline.remove(id, "profile:$id")
+                mutableState.value = mutableState.value.copy(saving = false, saved = true,
+                    profile = mutableState.value.profile?.copy(coverObjectKey = key))
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(saving = false, error = error.userMessage("Could not update your cover photo."))
+            }
+        }
+    }
+
     fun load(id: String, force: Boolean = false) {
         if (id.isBlank() || (!force && memberId == id && mutableState.value.profile != null)) return
         memberId = id
@@ -117,7 +134,7 @@ class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseC
                     mutableState.value = mutableState.value.copy(stats = stats, highlights = highlights)
                 }
                 runCatching {
-                    val posts = supabase.from("posts").select(Columns.list("id", "body")) {
+                    val posts = supabase.from("posts").select(Columns.list("id", "body", "visibility")) {
                         filter { eq("author_id", id) }
                         order("created_at", Order.DESCENDING)
                         limit(100)
@@ -149,6 +166,43 @@ class ProfileEditorViewModel @Inject constructor(private val supabase: SupabaseC
                 mutableState.value = mutableState.value.copy(highlights = if (exists) mutableState.value.highlights - postId else mutableState.value.highlights + postId)
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(error = error.userMessage("Could not update highlights."))
+            }
+        }
+    }
+
+    fun changePostVisibility(postId: String, visibility: String) {
+        val me = memberId ?: return
+        if (visibility !in setOf("public", "followers")) return
+        viewModelScope.launch {
+            try {
+                supabase.from("posts").update(buildJsonObject { put("visibility", JsonPrimitive(visibility)) }) {
+                    filter { eq("id", postId); eq("author_id", me) }
+                }
+                offline.remove(me, "profile:$me")
+                mutableState.value = mutableState.value.copy(posts = mutableState.value.posts.map {
+                    if (it.id == postId) it.copy(visibility = visibility) else it
+                }, error = null)
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not update post privacy."))
+            }
+        }
+    }
+
+    fun deletePost(postId: String) {
+        val me = memberId ?: return
+        viewModelScope.launch {
+            try {
+                supabase.from("posts").delete { filter { eq("id", postId); eq("author_id", me) } }
+                offline.remove(me, "profile:$me")
+                mutableState.value = mutableState.value.copy(
+                    posts = mutableState.value.posts.filterNot { it.id == postId },
+                    postImages = mutableState.value.postImages - postId,
+                    highlights = mutableState.value.highlights - postId,
+                    stats = mutableState.value.stats?.let { it.copy(posts = (it.posts - 1).coerceAtLeast(0)) },
+                    error = null,
+                )
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(error = error.userMessage("Could not delete post."))
             }
         }
     }

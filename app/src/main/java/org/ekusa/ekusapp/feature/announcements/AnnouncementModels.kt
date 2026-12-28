@@ -15,6 +15,7 @@ data class Announcement(
     @SerialName("scheduled_for") val scheduledFor: String? = null,
     @SerialName("published_at") val publishedAt: String? = null,
     @SerialName("pinned_at") val pinnedAt: String? = null,
+    @SerialName("archived_at") val archivedAt: String? = null,
     @SerialName("comment_count") val commentCount: Long = 0,
     @SerialName("viewer_has_read") val viewerHasRead: Boolean = false,
 )

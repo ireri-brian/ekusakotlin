@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class MemberProfile(
     @SerialName("avatar_object_key") val avatarObjectKey: String? = null,
+    @SerialName("cover_object_key") val coverObjectKey: String? = null,
     val id: String,
     val username: String,
     @SerialName("full_name") val fullName: String,

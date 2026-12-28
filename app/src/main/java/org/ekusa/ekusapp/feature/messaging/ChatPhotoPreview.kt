@@ -31,6 +31,7 @@ internal fun ChatPhotoImage(
     var retry by remember(local, key) { mutableIntStateOf(0) }
     var failed by remember(local, key, retry) { mutableStateOf(false) }
     var bitmap by remember(key, retry) { mutableStateOf<Bitmap?>(null) }
+    val aspectRatio = bitmap?.let { it.width.toFloat() / it.height.coerceAtLeast(1) }?.coerceIn(.62f, 1.9f) ?: 1.25f
     LaunchedEffect(key, retry) {
         if (key != null) {
             val result = runCatching { imageStore(context).bitmap(key) }.getOrNull()
@@ -38,7 +39,8 @@ internal fun ChatPhotoImage(
             failed = result == null
         }
     }
-    Box(modifier.background(Color(0xFF191A21)), contentAlignment = Alignment.Center) {
+    Box(modifier.aspectRatio(aspectRatio).heightIn(min = 110.dp, max = 360.dp)
+        .background(Color(0xFF191A21)), contentAlignment = Alignment.Center) {
         when {
             failed -> TextButton(onClick = { retry++ }) { Text("Photo could not load · Retry", color = Color.White) }
             local != null -> AsyncImage(model = local, contentDescription = "Selected photo",

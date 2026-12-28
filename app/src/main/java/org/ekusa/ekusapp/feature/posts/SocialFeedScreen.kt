@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.DropdownMenu
@@ -144,7 +145,23 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
         androidx.compose.material3.ModalBottomSheet(onDismissRequest = { commentTarget = null }) {
             Column(Modifier.fillMaxWidth().heightIn(max = 600.dp).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Comments", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MemberAvatar(post.authorId, post.fullName)
+                    Column(Modifier.weight(1f)) {
+                        Text(post.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("@${post.username}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text("Comments", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                val commentPostImages = state.photos[post.id] ?: listOfNotNull(state.imageLinks[post.id])
+                if (commentPostImages.isNotEmpty()) {
+                    RemoteImage(commentPostImages.first(), Modifier.fillMaxWidth().heightIn(max = 220.dp)
+                        .clip(RoundedCornerShape(18.dp)), "Post you are commenting on", ContentScale.Fit, showStatus = true)
+                }
+                if (post.body.isNotBlank()) Card(shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Text(post.body, Modifier.fillMaxWidth().padding(14.dp), style = MaterialTheme.typography.bodyMedium)
+                }
                 if (state.loadingComments) CircularProgressIndicator()
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false)) {
                     val roots = state.comments.filter { it.parentId == null }
@@ -165,11 +182,16 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
                     }
                 }
                 replyTo?.let { TextButton(onClick = { replyTo = null }) { Text("Replying to ${it.authorUsername} · Cancel") } }
-                OutlinedTextField(commentText, { commentText = it.take(1000) }, label = { Text("Write a comment") },
-                    modifier = Modifier.fillMaxWidth())
-                Button(enabled = commentText.isNotBlank(), onClick = {
-                    viewModel.comment(post, commentText, replyTo?.id); commentText = ""; replyTo = null
-                }) { Text("Send") }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(commentText, { commentText = it.take(1000) }, label = { Text("Write a comment") },
+                        modifier = Modifier.weight(1f), shape = RoundedCornerShape(22.dp), maxLines = 3)
+                    IconButton(enabled = commentText.isNotBlank(), onClick = {
+                        viewModel.comment(post, commentText, replyTo?.id); commentText = ""; replyTo = null
+                    }) {
+                        Icon(Icons.Outlined.Send, contentDescription = "Send comment",
+                            tint = if (commentText.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+                    }
+                }
             }
         }
     }
@@ -321,6 +343,7 @@ private fun FeedPostCard(
                         }.then(Modifier))
                 }
             }
+            if (post.body.isNotBlank()) Text(post.body, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyLarge)
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val scale by animateFloatAsState(if (post.viewerLiked && !org.ekusa.ekusapp.core.design.ThemePreference.reducedMotion) 1.15f else 1f, label = "Like")
                 IconButton(onClick = { likeWithFeedback() }) {
@@ -339,7 +362,6 @@ private fun FeedPostCard(
                         tint = if (post.viewerBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                 }
             }
-            if (post.body.isNotBlank()) Text(post.body, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyLarge)
         }
         Box(Modifier.fillMaxWidth().heightIn(min = 1.dp, max = 1.dp).background(MaterialTheme.colorScheme.outlineVariant))
     }
