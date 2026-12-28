@@ -11,9 +11,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.foundation.border
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,13 +114,28 @@ fun PhotoTint(key: String?, fallback: Color = MaterialTheme.colorScheme.primary)
 fun CommunityEmptyState(title: String, description: String) {
     val scale = if (ThemePreference.reducedMotion) 1f else {
         val transition = rememberInfiniteTransition(label = "Empty state")
-        transition.animateFloat(.94f, 1.06f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "Float").value
+        transition.animateFloat(.96f, 1.04f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "Float").value
     }
-    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(88.dp).clip(CircleShape).background(Brush.linearGradient(
-            listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.tertiaryContainer))),
-            contentAlignment = Alignment.Center) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier
+                .size(84.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+                        )
+                    )
+                )
+                .border(EkusDesign.accentHairline(alpha = 0.14f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(
                 when {
                     title.contains("chat", ignoreCase = true) || title.contains("conversation", ignoreCase = true) -> Icons.Outlined.ChatBubbleOutline
@@ -122,34 +143,72 @@ fun CommunityEmptyState(title: String, description: String) {
                     else -> Icons.Outlined.PhotoLibrary
                 },
                 contentDescription = null,
-                modifier = Modifier.size(42.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+                modifier = Modifier.size(38.dp).graphicsLayer { scaleX = scale; scaleY = scale },
                 tint = MaterialTheme.colorScheme.primary,
             )
         }
-        Text(title, style = MaterialTheme.typography.titleLarge)
-        Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(2.dp))
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(
+            description,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreationSheet(onClose: () -> Unit, onPost: () -> Unit, onStory: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Create", style = MaterialTheme.typography.headlineSmall)
-            Text("Share with your campus", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            listOf(Triple("✦", "Community post", onPost), Triple("◉", "Instant story", onStory)).forEach { (symbol, title, action) ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = action).padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(Modifier.size(44.dp).clip(CircleShape).background(Brush.linearGradient(EkusBrandColors.loginGradient)),
-                        contentAlignment = Alignment.Center) { Text(symbol, color = Color.White) }
-                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    Text("›", style = MaterialTheme.typography.headlineSmall)
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Create", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Share a moment with your campus", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            listOf(
+                Triple(Icons.Outlined.Edit, "Community post" to "Text and photos for the feed", onPost),
+                Triple(Icons.Outlined.Bolt, "Instant story" to "A photo that lasts 24 hours", onStory),
+            ).forEach { (icon, copy, action) ->
+                Surface(
+                    onClick = action,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = EkusDesign.hairline(alpha = 0.7f),
+                ) {
+                    Row(
+                        Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Box(
+                            Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(EkusBrandColors.loginGradient)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(copy.first, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(copy.second, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(
+                            Icons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(16.dp))
         }
     }
 }

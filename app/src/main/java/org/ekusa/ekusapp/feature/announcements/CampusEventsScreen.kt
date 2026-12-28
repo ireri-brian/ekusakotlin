@@ -33,8 +33,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.ekusa.ekusapp.core.design.EkusBrandColors
+import org.ekusa.ekusapp.core.design.EkusDesign
 import org.ekusa.ekusapp.core.design.CommunitySectionTitle
 import org.ekusa.ekusapp.core.media.RemoteImage
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
 import java.time.Instant
 import java.time.ZoneId
 import java.time.YearMonth
@@ -92,53 +95,117 @@ fun CampusEventsScreen(announcements: AnnouncementState, onBack: () -> Unit, vie
             FilterChip(selected = calendar, onClick = { calendar = true }, label = { Text("Calendar") })
         }
         if (calendar) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { month = month.minusMonths(1); selectedDate = null }) { Text("‹") }
-                Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = { month = month.plusMonths(1); selectedDate = null }) { Text("›") }
-            }
-            val offset = month.atDay(1).dayOfWeek.value - 1
-            (0 until offset + month.lengthOfMonth()).chunked(7).forEach { week ->
-                Row(Modifier.fillMaxWidth()) {
-                    week.forEach { cell ->
-                        val day = cell - offset + 1
-                        if (day < 1) Spacer(Modifier.weight(1f))
-                        else {
-                            val date = month.atDay(day)
-                            val hasEvent = events.any { it.second.atZone(ZoneId.systemDefault()).toLocalDate() == date }
-                            TextButton(modifier = Modifier.weight(1f), onClick = { selectedDate = if (selectedDate == date) null else date }) {
-                                Text(day.toString(), color = if (selectedDate == date || hasEvent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = EkusDesign.hairline(alpha = 0.7f),
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { month = month.minusMonths(1); selectedDate = null }) { Text("‹", style = MaterialTheme.typography.titleLarge) }
+                        Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { month = month.plusMonths(1); selectedDate = null }) { Text("›", style = MaterialTheme.typography.titleLarge) }
+                    }
+                    val offset = month.atDay(1).dayOfWeek.value - 1
+                    (0 until offset + month.lengthOfMonth()).chunked(7).forEach { week ->
+                        Row(Modifier.fillMaxWidth()) {
+                            week.forEach { cell ->
+                                val day = cell - offset + 1
+                                if (day < 1) Spacer(Modifier.weight(1f))
+                                else {
+                                    val date = month.atDay(day)
+                                    val hasEvent = events.any { it.second.atZone(ZoneId.systemDefault()).toLocalDate() == date }
+                                    val isSelected = selectedDate == date
+                                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                        Surface(
+                                            onClick = { selectedDate = if (isSelected) null else date },
+                                            shape = CircleShape,
+                                            color = when {
+                                                isSelected -> MaterialTheme.colorScheme.primary
+                                                hasEvent -> MaterialTheme.colorScheme.primaryContainer
+                                                else -> Color.Transparent
+                                            },
+                                            modifier = Modifier.size(38.dp),
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    day.toString(),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = when {
+                                                        isSelected -> MaterialTheme.colorScheme.onPrimary
+                                                        hasEvent -> MaterialTheme.colorScheme.onPrimaryContainer
+                                                        else -> MaterialTheme.colorScheme.onSurface
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
+                            repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
-                    repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (events.isEmpty()) Text("No upcoming events yet.")
+        if (events.isEmpty()) Text("No upcoming events yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         events.filter { !calendar || (YearMonth.from(it.second.atZone(ZoneId.systemDefault())) == month &&
             (selectedDate == null || it.second.atZone(ZoneId.systemDefault()).toLocalDate() == selectedDate)) }.forEach { (event, time) ->
             val local = time.atZone(ZoneId.systemDefault())
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.fillMaxWidth().height(100.dp).background(Brush.linearGradient(EkusBrandColors.loginGradient)).padding(16.dp)) {
-                        Text(local.format(DateTimeFormatter.ofPattern("EEE, MMM d · HH:mm")), color = Color.White, fontWeight = FontWeight.Bold)
+            Surface(
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = EkusDesign.hairline(alpha = 0.7f),
+                shadowElevation = 2.dp,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Brush.linearGradient(EkusBrandColors.loginGradient))
+                            .padding(horizontal = 18.dp, vertical = 18.dp),
+                    ) {
+                        Text(
+                            local.format(DateTimeFormatter.ofPattern("EEE, MMM d · HH:mm")),
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
-                    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(event.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        event.eventLocation?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-                        Text(event.body.take(240))
-                        announcements.imageLinks[event.id]?.let { RemoteImage(it, Modifier.fillMaxWidth().heightIn(max = 220.dp)) }
+                        event.eventLocation?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
+                        Text(event.body.take(240), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f))
+                        announcements.imageLinks[event.id]?.let { RemoteImage(it, Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(16.dp))) }
                         val remaining = java.time.Duration.between(now, time).toMinutes().coerceAtLeast(0)
-                        Text(when {
-                            remaining >= 1440 -> "Starts in ${remaining / 1440}d ${remaining % 1440 / 60}h"
-                            remaining >= 60 -> "Starts in ${remaining / 60}h ${remaining % 60}m"
-                            remaining > 0 -> "Starts in ${remaining}m"
-                            else -> "Starting now"
-                        }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        Row {
-                            Button(enabled = !state.busy, onClick = { viewModel.toggle(event.id) }) { Text(if (event.id in state.attending) "Going · Cancel" else "RSVP") }
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                when {
+                                    remaining >= 1440 -> "Starts in ${remaining / 1440}d ${remaining % 1440 / 60}h"
+                                    remaining >= 60 -> "Starts in ${remaining / 60}h ${remaining % 60}m"
+                                    remaining > 0 -> "Starts in ${remaining}m"
+                                    else -> "Starting now"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Button(
+                                enabled = !state.busy,
+                                onClick = { viewModel.toggle(event.id) },
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text(if (event.id in state.attending) "Going · Cancel" else "RSVP")
+                            }
                             TextButton(onClick = {
                                 val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
                                     .putExtra(CalendarContract.Events.TITLE, event.title)
@@ -146,10 +213,10 @@ fun CampusEventsScreen(announcements: AnnouncementState, onBack: () -> Unit, vie
                                     .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, time.toEpochMilli())
                                     .putExtra(CalendarContract.Events.DESCRIPTION, event.body)
                                 runCatching { context.startActivity(intent) }
-                            }) { Text("Calendar") }
+                            }) { Text("Add to calendar") }
                         }
                     }
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(6.dp))
                 }
             }
         }

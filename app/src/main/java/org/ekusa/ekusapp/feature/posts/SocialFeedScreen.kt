@@ -14,11 +14,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Send
@@ -27,6 +28,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
+import org.ekusa.ekusapp.core.design.EkusDesign
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -52,6 +56,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,11 +83,13 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
     var showAppeals by remember { mutableStateOf(false) }
     var collectionTarget by remember { mutableStateOf<FeedPost?>(null) }
     var deleteTarget by remember { mutableStateOf<FeedPost?>(null) }
-    LazyColumn(
+    PullToRefreshBox(isRefreshing = state.loading && state.posts.isNotEmpty(), onRefresh = viewModel::refresh,
+        modifier = Modifier.fillMaxSize()) {
+      LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 12.dp, bottom = 24.dp),
-    ) {
+      ) {
         item { Box(Modifier.padding(horizontal = 16.dp)) { PhotoStatusStrip() } }
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -125,6 +132,7 @@ fun SocialFeedScreen(viewModel: SocialFeedViewModel = hiltViewModel()) {
                 }
             }
         }
+      }
     }
     deleteTarget?.let { post ->
         AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete your post?") },
@@ -279,32 +287,56 @@ private fun FeedPostCard(
     var galleryOpen by remember { mutableStateOf(false) }
     val compact = org.ekusa.ekusapp.core.design.ThemePreference.compactFeed
     var menuOpen by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             MemberAvatar(post.authorId, post.fullName)
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(post.fullName, fontWeight = FontWeight.Bold, maxLines = 1)
-                    if (post.isVerified) Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Text(post.fullName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                    if (post.isVerified) Icon(
+                        Icons.Filled.Verified,
+                        contentDescription = "Verified",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp),
+                    )
                 }
-                Text("@"+post.username+" · "+post.createdAt.take(10), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "@" + post.username + " · " + post.createdAt.take(10),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             if (post.moderationState == "visible") Box {
-                IconButton(onClick = { menuOpen = true }) { Icon(Icons.Outlined.MoreHoriz, "Post options") }
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Outlined.MoreHoriz, "Post options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("Save to collection") }, onClick = { menuOpen = false; onCollection() })
                     DropdownMenuItem(text = { Text("Repost") }, onClick = { menuOpen = false; onRepost() })
                     if (!ownPost) DropdownMenuItem(text = { Text("Report") }, onClick = { menuOpen = false; onReport() })
-                    if (ownPost) DropdownMenuItem(text = { Text("Delete post") }, onClick = { menuOpen = false; onDelete() })
+                    if (ownPost) DropdownMenuItem(text = { Text("Delete post", color = MaterialTheme.colorScheme.error) }, onClick = { menuOpen = false; onDelete() })
                 }
             }
         }
         if (post.moderationState != "visible") {
-            Text(if (post.moderationState == "hidden") "This post is hidden while moderators review it."
-                else "This post was removed by a moderator.", color = MaterialTheme.colorScheme.error)
-            if (ownPost) TextButton(onClick = onAppeal) { Text("Appeal this decision") }
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+            ) {
+                Text(
+                    if (post.moderationState == "hidden") "This post is hidden while moderators review it."
+                    else "This post was removed by a moderator.",
+                    modifier = Modifier.padding(12.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+            if (ownPost) TextButton(onClick = onAppeal, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Appeal this decision") }
         } else {
             if (imageKeys.isNotEmpty()) {
                 val pager = rememberPagerState(pageCount = { imageKeys.size })
@@ -320,49 +352,108 @@ private fun FeedPostCard(
                         burst.animateTo(0f, androidx.compose.animation.core.tween(450))
                     }
                 }
-                Box(Modifier.fillMaxWidth().background(photoTint.copy(alpha = .18f))
-                    .pointerInput(Unit) {
-                        detectTapGestures(onTap = { galleryOpen = true }, onDoubleTap = {
-                            taps++
-                            if (!liked) like()
-                        })
-                    }, contentAlignment = Alignment.Center) {
-                    HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 120.dp else 180.dp, max = if (compact) 180.dp else 500.dp)) { page ->
-                        RemoteImage(imageKeys[page], Modifier.fillMaxWidth().heightIn(min = if (compact) 120.dp else 180.dp, max = if (compact) 180.dp else 500.dp),
-                            contentScale = ContentScale.Fit, publicCache = post.visibility == "public", showStatus = true)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(photoTint.copy(alpha = 0.16f))
+                        .pointerInput(Unit) {
+                            detectTapGestures(onTap = { galleryOpen = true }, onDoubleTap = {
+                                taps++
+                                if (!liked) like()
+                            })
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    HorizontalPager(
+                        state = pager,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 120.dp else 180.dp, max = if (compact) 180.dp else 500.dp),
+                    ) { page ->
+                        RemoteImage(
+                            imageKeys[page],
+                            Modifier.fillMaxWidth().heightIn(min = if (compact) 120.dp else 180.dp, max = if (compact) 180.dp else 500.dp),
+                            contentScale = ContentScale.Fit,
+                            publicCache = post.visibility == "public",
+                            showStatus = true,
+                        )
                     }
-                    if (imageKeys.size > 1) Text("${pager.currentPage + 1}/${imageKeys.size}",
-                        Modifier.align(Alignment.TopEnd).background(MaterialTheme.colorScheme.surface.copy(alpha = .8f))
-                            .padding(8.dp), style = MaterialTheme.typography.labelMedium)
-                    if (burst.value > 0f) Icon(Icons.Filled.Favorite, contentDescription = null,
-                        tint = androidx.compose.ui.graphics.Color.White,
-                        modifier = Modifier.size(80.dp).graphicsLayer {
-                            scaleX = .6f + burst.value * .8f
+                    if (imageKeys.size > 1) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(10.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.Black.copy(alpha = 0.62f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                "${pager.currentPage + 1}/${imageKeys.size}",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                    if (burst.value > 0f) Icon(
+                        Icons.Filled.Favorite,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(84.dp).graphicsLayer {
+                            scaleX = 0.6f + burst.value * 0.8f
                             scaleY = scaleX
                             alpha = burst.value
-                        }.then(Modifier))
+                        },
+                    )
                 }
             }
-            if (post.body.isNotBlank()) Text(post.body, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyLarge)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                val scale by animateFloatAsState(if (post.viewerLiked && !org.ekusa.ekusapp.core.design.ThemePreference.reducedMotion) 1.15f else 1f, label = "Like")
+            if (post.body.isNotBlank()) Text(
+                post.body,
+                Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val scale by animateFloatAsState(
+                    if (post.viewerLiked && !org.ekusa.ekusapp.core.design.ThemePreference.reducedMotion) 1.15f else 1f,
+                    label = "Like",
+                )
                 IconButton(onClick = { likeWithFeedback() }) {
-                    Icon(if (post.viewerLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                    Icon(
+                        if (post.viewerLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                         if (post.viewerLiked) "Unlike" else "Like",
-                        tint = if (post.viewerLiked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
+                        tint = if (post.viewerLiked) Color(0xFFE63E73) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale },
+                    )
                 }
-                Text("${post.likeCount}", style = MaterialTheme.typography.labelMedium)
-                IconButton(onClick = onComment) { Icon(Icons.Outlined.ChatBubbleOutline, "Comments") }
-                Text("${post.commentCount}", style = MaterialTheme.typography.labelMedium)
+                Text(
+                    "${post.likeCount}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.padding(horizontal = 4.dp))
+                IconButton(onClick = onComment) {
+                    Icon(Icons.Outlined.ChatBubbleOutline, "Comments", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(
+                    "${post.commentCount}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onBookmark) {
-                    Icon(if (post.viewerBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    Icon(
+                        if (post.viewerBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                         if (post.viewerBookmarked) "Remove bookmark" else "Save post",
-                        tint = if (post.viewerBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                        tint = if (post.viewerBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().heightIn(min = 1.dp, max = 1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .heightIn(min = 1.dp, max = 1.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        )
     }
 }

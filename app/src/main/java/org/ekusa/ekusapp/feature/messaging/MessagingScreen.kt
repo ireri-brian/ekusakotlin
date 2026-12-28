@@ -159,25 +159,42 @@ private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
                         if (search.isBlank()) "Start a conversation" else "No conversations found",
                         if (search.isBlank()) "Find a member to say hello." else "Try another search.")
                 }
-            } else LazyColumn(state = inboxList, contentPadding = PaddingValues(bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            } else LazyColumn(state = inboxList, contentPadding = PaddingValues(bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(filtered, key = { it.id }) { item ->
                     val name = if (item.kind == "group") item.title ?: "Group" else item.otherName.ifBlank { "Member" }
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surface).clickable { viewModel.openConversation(item.id) }
-                        .padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(if (item.otherMemberId != null) Modifier.clickable {
-                            profile = ProfileTarget(item.otherMemberId, name, item.otherUsername)
-                        } else Modifier) {
-                            if (item.otherMemberId != null) MemberAvatar(item.otherMemberId, name) else InitialAvatar(name)
+                    Surface(
+                        onClick = { viewModel.openConversation(item.id) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = org.ekusa.ekusapp.core.design.EkusDesign.hairline(alpha = 0.65f),
+                    ) {
+                        Row(
+                            Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(if (item.otherMemberId != null) Modifier.clickable {
+                                profile = ProfileTarget(item.otherMemberId, name, item.otherUsername)
+                            } else Modifier) {
+                                if (item.otherMemberId != null) MemberAvatar(item.otherMemberId, name) else InitialAvatar(name)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    item.latestBody?.ifBlank { "Photo or message" } ?: "No messages yet",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = if (item.unreadCount > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (item.unreadCount > 0) FontWeight.Medium else FontWeight.Normal,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                            if (item.unreadCount > 0) Badge(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            ) { Text(item.unreadCount.toString(), style = MaterialTheme.typography.labelSmall) }
                         }
-                        Column(Modifier.weight(1f)) {
-                            Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Text(item.latestBody?.ifBlank { "Photo or message" } ?: "No messages yet", maxLines = 1,
-                                overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodyMedium)
-                        }
-                        if (item.unreadCount > 0) Badge { Text(item.unreadCount.toString()) }
                     }
                 }
             }

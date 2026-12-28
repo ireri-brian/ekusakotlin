@@ -38,8 +38,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.ui.draw.clip
 import org.ekusa.ekusapp.core.design.ActivityBadge
+import org.ekusa.ekusapp.core.design.EkusDesign
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -137,19 +139,56 @@ fun NotificationsScreen(onBack: () -> Unit, viewModel: NotificationViewModel = h
                     }
                 }
             } else group.forEach { item ->
-            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
-                colors = androidx.compose.material3.CardDefaults.cardColors(containerColor =
-                    if (item.readAt == null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)) {
-                Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val unread = item.readAt == null
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = if (unread) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surface,
+                border = if (unread) EkusDesign.accentHairline(alpha = 0.28f) else EkusDesign.hairline(alpha = 0.65f),
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
                   ActivityBadge(item.kind)
                   Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        if (item.readAt == null) Text("New", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            item.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (unread) Box(
+                            Modifier
+                                .padding(start = 8.dp)
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
                     }
-                    if (item.body.isNotBlank()) Text(item.body, style = MaterialTheme.typography.bodyMedium)
-                    Text(item.createdAt.take(16).replace('T', ' '), style = MaterialTheme.typography.labelSmall)
-                    if (item.readAt == null) TextButton(onClick = { viewModel.markRead(item) }) { Text("Mark as read") }
+                    if (item.body.isNotBlank()) Text(
+                        item.body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            item.createdAt.take(16).replace('T', ' '),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (unread) TextButton(onClick = { viewModel.markRead(item) }) { Text("Mark as read") }
+                    }
                   }
                 }
             }

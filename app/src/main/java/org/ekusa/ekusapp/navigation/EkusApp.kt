@@ -1,54 +1,91 @@
 package org.ekusa.ekusapp.navigation
 
-import kotlinx.coroutines.launch
-
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.background
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.AddBox
+import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PersonOutline
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.WifiOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -60,49 +97,54 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.ekusa.ekusapp.BuildConfig
+import org.ekusa.ekusapp.MainActivity
+import org.ekusa.ekusapp.R
+import org.ekusa.ekusapp.core.data.InterestPreferences
+import org.ekusa.ekusapp.core.design.CommunityHero
+import org.ekusa.ekusapp.core.design.CommunityOnboarding
+import org.ekusa.ekusapp.core.design.CreateSpark
+import org.ekusa.ekusapp.core.design.CreationSheet
+import org.ekusa.ekusapp.core.design.EkusBrandColors
+import org.ekusa.ekusapp.core.design.EkusDesign
+import org.ekusa.ekusapp.core.design.EkusLoadingIndicator
+import org.ekusa.ekusapp.core.design.LauncherAppearance
+import org.ekusa.ekusapp.core.design.ThemePreference
+import org.ekusa.ekusapp.core.design.communityWallpaper
+import org.ekusa.ekusapp.core.update.AppVersionSettings
+import org.ekusa.ekusapp.feature.administration.AdministrationScreen
+import org.ekusa.ekusapp.feature.administration.AdministrationViewModel
+import org.ekusa.ekusapp.feature.announcements.AnnouncementViewModel
+import org.ekusa.ekusapp.feature.announcements.AnnouncementsScreen
+import org.ekusa.ekusapp.feature.announcements.CampusEventsScreen
 import org.ekusa.ekusapp.feature.auth.AuthScreen
 import org.ekusa.ekusapp.feature.auth.AuthViewModel
 import org.ekusa.ekusapp.feature.membership.MemberDirectoryScreen
-import org.ekusa.ekusapp.feature.profile.ProfileEditorScreen
-import org.ekusa.ekusapp.feature.posts.CommunitySearchScreen
-import org.ekusa.ekusapp.feature.posts.SavedCollectionsScreen
-import org.ekusa.ekusapp.feature.posts.CreatePostScreen
-import org.ekusa.ekusapp.feature.posts.SocialFeedScreen
-import org.ekusa.ekusapp.feature.posts.HomeCommunityPreview
-import org.ekusa.ekusapp.feature.announcements.AnnouncementsScreen
-import org.ekusa.ekusapp.feature.announcements.CampusEventsScreen
-import org.ekusa.ekusapp.core.design.CommunityHero
-import org.ekusa.ekusapp.core.design.ThemePreference
-import org.ekusa.ekusapp.core.design.CommunityOnboarding
-import org.ekusa.ekusapp.core.design.communityWallpaper
-import org.ekusa.ekusapp.core.data.InterestPreferences
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.ui.graphics.graphicsLayer
-import org.ekusa.ekusapp.feature.announcements.AnnouncementViewModel
 import org.ekusa.ekusapp.feature.messaging.MessagingScreen
-import org.ekusa.ekusapp.feature.notifications.NotificationsScreen
 import org.ekusa.ekusapp.feature.notifications.NotificationViewModel
-import org.ekusa.ekusapp.feature.administration.AdministrationScreen
-import org.ekusa.ekusapp.feature.administration.AdministrationViewModel
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.platform.LocalContext
-import org.ekusa.ekusapp.MainActivity
-import org.ekusa.ekusapp.BuildConfig
-import org.ekusa.ekusapp.core.design.EkusLoadingIndicator
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.pager.rememberPagerState
+import org.ekusa.ekusapp.feature.notifications.NotificationsScreen
+import org.ekusa.ekusapp.feature.posts.CommunitySearchScreen
+import org.ekusa.ekusapp.feature.posts.CreatePostScreen
+import org.ekusa.ekusapp.feature.posts.HomeCommunityPreview
+import org.ekusa.ekusapp.feature.posts.SavedCollectionsScreen
+import org.ekusa.ekusapp.feature.posts.SocialFeedScreen
+import org.ekusa.ekusapp.feature.profile.ProfileEditorScreen
 
-private data class Destination(val route: String, val label: String, val icon: ImageVector)
+private data class Destination(
+    val route: String,
+    val label: String,
+    val icon: ImageVector,
+    val selectedIcon: ImageVector = icon,
+)
 
 private val destinations = listOf(
-    Destination("home", "Home", Icons.Outlined.Home),
-    Destination("connect", "Connect", Icons.Outlined.Groups),
-    Destination("create", "Create", Icons.Outlined.AddBox),
-    Destination("messages", "Messages", Icons.Outlined.ChatBubbleOutline),
-    Destination("profile", "Profile", Icons.Outlined.PersonOutline),
+    Destination("home", "Home", Icons.Outlined.Home, Icons.Filled.Home),
+    Destination("connect", "Connect", Icons.Outlined.Groups, Icons.Filled.Groups),
+    Destination("create", "Create", Icons.Outlined.AddBox, Icons.Outlined.AddBox),
+    Destination("messages", "Messages", Icons.Outlined.ChatBubbleOutline, Icons.Filled.ChatBubble),
+    Destination("profile", "Profile", Icons.Outlined.PersonOutline, Icons.Filled.Person),
 )
 
 @Composable
@@ -118,7 +160,7 @@ fun EkusApp() {
     LaunchedEffect(activity?.pendingAuthMessage) {
         val currentActivity = activity
         if (currentActivity?.pendingAuthMessage != null) {
-            kotlinx.coroutines.delay(8_000)
+            delay(8_000)
             currentActivity.clearPendingAuthMessage()
         }
     }
@@ -130,7 +172,9 @@ fun EkusApp() {
             internetAvailable = internetAvailable,
         )
         else -> MainNavigation(
-            authState.userId.orEmpty(), authState.email, authViewModel::signOut,
+            authState.userId.orEmpty(),
+            authState.email,
+            authViewModel::signOut,
             activity?.pendingNotificationId,
             activity?.let { currentActivity -> currentActivity::clearPendingNotification } ?: {},
             activity?.pendingAuthMessage,
@@ -195,27 +239,38 @@ private fun MainNavigation(
             clearPendingNotification()
         }
     }
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val haptics = LocalHapticFeedback.current
     var createMenu by remember { mutableStateOf(false) }
     Scaffold(
         floatingActionButton = {
             if (currentRoute != "messages" && currentRoute != "create" && currentRoute != "compose-post" && currentRoute != "compose-instant" && currentRoute != "community-search" && currentRoute != "saved-collections" && !chatOpen) {
                 Box {
-                    FloatingActionButton(onClick = {
-                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                        createMenu = true
-                    }, containerColor = androidx.compose.ui.graphics.Color.Transparent) {
-                        Box(Modifier.size(56.dp).clip(CircleShape)
-                            .background(androidx.compose.ui.graphics.Brush.linearGradient(
-                                org.ekusa.ekusapp.core.design.EkusBrandColors.loginGradient))
-                            .semantics { contentDescription = "Create" }, contentAlignment = Alignment.Center) {
-                            androidx.compose.animation.AnimatedContent(targetState = createMenu, label = "Create button") { open ->
-                                if (open) Text("×", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.headlineMedium)
-                                else org.ekusa.ekusapp.core.design.CreateSpark(Modifier.size(34.dp), androidx.compose.ui.graphics.Color.White, active = true)
+                    Surface(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            createMenu = true
+                        },
+                        shape = CircleShape,
+                        color = Color.Transparent,
+                        shadowElevation = 10.dp,
+                        modifier = Modifier
+                            .size(58.dp)
+                            .semantics { contentDescription = "Create" },
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(Brush.linearGradient(EkusBrandColors.loginGradient))
+                                .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AnimatedContent(targetState = createMenu, label = "Create button") { open ->
+                                if (open) Text("×", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                                else CreateSpark(Modifier.size(34.dp), Color.White, active = true)
                             }
                         }
                     }
-                    if (createMenu) org.ekusa.ekusapp.core.design.CreationSheet(
+                    if (createMenu) CreationSheet(
                         onClose = { createMenu = false },
                         onPost = { createMenu = false; navController.navigate("compose-post") },
                         onStory = { createMenu = false; navController.navigate("compose-instant") },
@@ -224,86 +279,150 @@ private fun MainNavigation(
             }
         },
         bottomBar = {
-            if (currentRoute != "messages" || !chatOpen) NavigationBar(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(30.dp)).background(MaterialTheme.colorScheme.surface.copy(alpha = .94f)),
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .90f),
-            ) {
-                destinations.filter { it.route != "create" }.forEach { destination ->
-                    NavigationBarItem(
-                        selected = currentRoute == destination.route,
-                        onClick = {
-                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                            if (destination.route == "home") {
-                                if (currentRoute != "home" && !navController.popBackStack("home", inclusive = false)) {
-                                    navController.navigate("home") { launchSingleTop = true }
-                                }
-                            } else {
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
+            if (currentRoute != "messages" || !chatOpen) {
+                val dockShape = RoundedCornerShape(28.dp)
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .shadow(12.dp, dockShape, ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.14f)),
+                    shape = dockShape,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                    border = EkusDesign.hairline(alpha = 0.75f),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        destinations.filter { it.route != "create" }.forEach { destination ->
+                            val selected = currentRoute == destination.route
+                            val scale by animateFloatAsState(
+                                if (selected && !ThemePreference.reducedMotion) 1.08f else 1f,
+                                label = "Navigation icon",
+                            )
+                            val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
+                                        else Color.Transparent
+                                    )
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        if (destination.route == "home") {
+                                            if (currentRoute != "home" && !navController.popBackStack("home", inclusive = false)) {
+                                                navController.navigate("home") { launchSingleTop = true }
+                                            }
+                                        } else {
+                                            navController.navigate(destination.route) {
+                                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                                launchSingleTop = true
+                                                restoreState = true
+                                            }
+                                        }
+                                    }
+                                    .padding(vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Icon(
+                                    if (selected) destination.selectedIcon else destination.icon,
+                                    contentDescription = destination.label,
+                                    tint = tint,
+                                    modifier = Modifier.size(22.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+                                )
+                                Text(
+                                    destination.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = tint,
+                                    maxLines = 1,
+                                )
                             }
-                        },
-                        icon = {
-                            val scale by animateFloatAsState(if (currentRoute == destination.route && !ThemePreference.reducedMotion) 1.12f else 1f, label = "Navigation icon")
-                            Box(Modifier.size(42.dp).clip(CircleShape)
-                                .background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = if (currentRoute == destination.route) .32f else 0f),
-                                    MaterialTheme.colorScheme.primary.copy(alpha = if (currentRoute == destination.route) .06f else 0f)
-                                ))), contentAlignment = Alignment.Center) {
-                            if (destination.route == "create") {
-                                org.ekusa.ekusapp.core.design.CreateSpark(
-                                    Modifier.size(26.dp).graphicsLayer { scaleX = scale; scaleY = scale },
-                                    androidx.compose.material3.LocalContentColor.current, currentRoute == destination.route)
-                            } else Icon(destination.icon, contentDescription = destination.label,
-                                modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
-                            }
-                        },
-                        label = { Text(destination.label) },
-                    )
+                        }
+                    }
                 }
             }
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().communityWallpaper().padding(padding)) {
             pendingAuthMessage?.let { message ->
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
                         .semantics { liveRegion = LiveRegionMode.Polite },
-                ) {
-                    Text(message, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.primary)
-                }
-            }
-            if (!internetAvailable) {
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = EkusDesign.accentHairline(alpha = 0.2f),
                 ) {
                     Text(
-                        "Offline mode. Saved content is available. Updates resume when you reconnect.",
-                        modifier = Modifier.padding(12.dp),
+                        message,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
             }
-            if (administrationState.capabilities.isSuspended) {
-                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text("Account temporarily suspended", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
-                        Text("Member actions are restricted until ${administrationState.capabilities.suspensionEndsAt.orEmpty().take(10)}.", style = MaterialTheme.typography.bodySmall)
+            if (!internetAvailable) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(Icons.Outlined.WifiOff, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(18.dp))
+                        Text(
+                            "Offline mode · Saved content is available.",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
                     }
                 }
             }
-            NavHost(navController = navController, startDestination = "home", modifier = Modifier.weight(1f),
-                enterTransition = { if (ThemePreference.reducedMotion) androidx.compose.animation.EnterTransition.None else
-                    fadeIn() + androidx.compose.animation.slideInHorizontally { it / 14 } },
-                exitTransition = { if (ThemePreference.reducedMotion) androidx.compose.animation.ExitTransition.None else
-                    fadeOut() + androidx.compose.animation.slideOutHorizontally { -it / 14 } },
-                popEnterTransition = { if (ThemePreference.reducedMotion) androidx.compose.animation.EnterTransition.None else fadeIn() },
-                popExitTransition = { if (ThemePreference.reducedMotion) androidx.compose.animation.ExitTransition.None else fadeOut() }) {
+            if (administrationState.capabilities.isSuspended) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "Account temporarily suspended",
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            "Member actions are restricted until ${administrationState.capabilities.suspensionEndsAt.orEmpty().take(10)}.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                }
+            }
+            NavHost(
+                navController = navController,
+                startDestination = "home",
+                modifier = Modifier.weight(1f),
+                enterTransition = {
+                    if (ThemePreference.reducedMotion) EnterTransition.None
+                    else fadeIn() + slideInHorizontally { it / 16 }
+                },
+                exitTransition = {
+                    if (ThemePreference.reducedMotion) ExitTransition.None
+                    else fadeOut() + slideOutHorizontally { -it / 16 }
+                },
+                popEnterTransition = { if (ThemePreference.reducedMotion) EnterTransition.None else fadeIn() },
+                popExitTransition = { if (ThemePreference.reducedMotion) ExitTransition.None else fadeOut() },
+            ) {
                 destinations.forEach { destination ->
                     composable(destination.route) {
                         when (destination.route) {
@@ -382,22 +501,51 @@ private fun HomeMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("EKUSA", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        androidx.compose.foundation.layout.Box {
-            IconButton(onClick = { expanded = true }) { Icon(Icons.Outlined.Menu, contentDescription = "Home menu") }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                DropdownMenuItem(text = { Text("Search community") }, onClick = { expanded = false; onSearch() })
-                DropdownMenuItem(text = { Text("Saved collections") }, onClick = { expanded = false; onSaved() })
-                DropdownMenuItem(text = { Text("Notifications") }, onClick = { expanded = false; onNotifications() })
-                if (canManageAnnouncements) {
-                    DropdownMenuItem(text = { Text("Publish and manage announcements") }, onClick = { expanded = false; onAnnouncements() })
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Image(
+                painter = painterResource(R.drawable.ekusa_logo),
+                contentDescription = "EKUSA logo",
+                modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Text(
+                    "EKUSA",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    "Campus Community",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onSearch) {
+                Icon(Icons.Outlined.Search, contentDescription = "Search community", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = onNotifications) {
+                Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Box {
+                IconButton(onClick = { expanded = true }) {
+                    Icon(Icons.Outlined.Menu, contentDescription = "Home menu", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (canAdminister) {
-                    DropdownMenuItem(text = { Text("Administration") }, onClick = { expanded = false; onAdministration() })
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    DropdownMenuItem(text = { Text("Search community") }, onClick = { expanded = false; onSearch() })
+                    DropdownMenuItem(text = { Text("Saved collections") }, onClick = { expanded = false; onSaved() })
+                    DropdownMenuItem(text = { Text("Notifications") }, onClick = { expanded = false; onNotifications() })
+                    if (canManageAnnouncements) {
+                        DropdownMenuItem(text = { Text("Publish and manage announcements") }, onClick = { expanded = false; onAnnouncements() })
+                    }
+                    if (canAdminister) {
+                        DropdownMenuItem(text = { Text("Administration") }, onClick = { expanded = false; onAdministration() })
+                    }
                 }
             }
         }
@@ -438,22 +586,42 @@ private fun hasValidatedNetwork(connectivityManager: ConnectivityManager): Boole
 
 @Composable
 private fun ConnectScreen() {
-    val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 2 })
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val pager = rememberPagerState(pageCount = { 2 })
+    val scope = rememberCoroutineScope()
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Feed", "Members").forEachIndexed { index, label ->
-                androidx.compose.material3.FilterChip(selected = pager.currentPage == index,
-                    onClick = { scope.launch { pager.animateScrollToPage(index) } }, label = { Text(label) })
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = EkusDesign.hairline(alpha = 0.55f),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("Feed", "Members").forEachIndexed { index, label ->
+                    val selected = pager.currentPage == index
+                    Surface(
+                        onClick = { scope.launch { pager.animateScrollToPage(index) } },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                        shadowElevation = if (selected) 2.dp else 0.dp,
+                    ) {
+                        Box(Modifier.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
         }
-        androidx.compose.foundation.pager.HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
+        HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
             if (page == 0) SocialFeedScreen() else MemberDirectoryScreen()
         }
     }
 }
-
 
 @Composable
 private fun AccountScreen(userId: String, email: String, onSignOut: () -> Unit, onInterests: () -> Unit) {
@@ -461,83 +629,187 @@ private fun AccountScreen(userId: String, email: String, onSignOut: () -> Unit, 
     var menu by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
     val profileScroll = rememberScrollState()
-    Column(modifier = Modifier.fillMaxSize().verticalScroll(profileScroll).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(profileScroll).padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (settings) {
-                androidx.compose.material3.TextButton(onClick = { settings = false }) { Text("Back") }
-                Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(onClick = { settings = false }) {
+                        Icon(Icons.Outlined.ArrowBack, contentDescription = "Back")
+                    }
+                    Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                }
             } else {
                 Text("Profile", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                androidx.compose.foundation.layout.Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.Menu, contentDescription = "Profile menu") }
+                Box {
+                    IconButton(onClick = { menu = true }) {
+                        Icon(Icons.Outlined.Menu, contentDescription = "Profile menu")
+                    }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text("Settings") }, onClick = { menu = false; settings = true })
-                        DropdownMenuItem(text = { Text("Log out") }, onClick = { menu = false; confirmLogout = true })
+                        DropdownMenuItem(
+                            text = { Text("Log out", color = MaterialTheme.colorScheme.error) },
+                            onClick = { menu = false; confirmLogout = true },
+                        )
                     }
                 }
             }
         }
         if (settings) {
-            Text(email, style = MaterialTheme.typography.bodyMedium)
-            androidx.compose.material3.Card(shape = RoundedCornerShape(24.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val context = LocalContext.current
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = EkusDesign.hairline(alpha = 0.65f),
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Signed in as", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(email, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = EkusDesign.hairline(alpha = 0.7f),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Appearance", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    val context = LocalContext.current
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("System", "Light", "Dark", "OLED", "Pearl").forEach { mode ->
-                            androidx.compose.material3.FilterChip(selected = ThemePreference.mode == mode,
-                                onClick = { ThemePreference.save(context, mode) }, label = { Text(mode) })
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Theme", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("System", "Light", "Dark", "OLED", "Pearl").forEach { mode ->
+                                FilterChip(
+                                    selected = ThemePreference.mode == mode,
+                                    onClick = { ThemePreference.save(context, mode) },
+                                    label = { Text(mode) },
+                                )
+                            }
                         }
                     }
-                    Text("Accent")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ThemePreference.accents.keys.forEach { accent ->
-                            androidx.compose.material3.FilterChip(selected = ThemePreference.accent == accent,
-                                onClick = { ThemePreference.appearance(context, newAccent = accent) }, label = { Text(accent) })
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Accent color", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThemePreference.accents.forEach { (accent, color) ->
+                                FilterChip(
+                                    selected = ThemePreference.accent == accent,
+                                    onClick = { ThemePreference.appearance(context, newAccent = accent) },
+                                    leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(color)) },
+                                    label = { Text(accent) },
+                                )
+                            }
                         }
                     }
-                    Text("Wallpaper")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Plain", "Glow", "Dew").forEach { wallpaper ->
-                            androidx.compose.material3.FilterChip(selected = ThemePreference.wallpaper == wallpaper,
-                                onClick = { ThemePreference.appearance(context, newWallpaper = wallpaper) }, label = { Text(wallpaper) })
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Wallpaper", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Plain", "Glow", "Dew").forEach { wallpaper ->
+                                FilterChip(
+                                    selected = ThemePreference.wallpaper == wallpaper,
+                                    onClick = { ThemePreference.appearance(context, newWallpaper = wallpaper) },
+                                    label = { Text(wallpaper) },
+                                )
+                            }
                         }
                     }
-                    org.ekusa.ekusapp.core.design.LauncherAppearance.Settings()
-                    Text("Feed layout")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(false, true).forEach { compact ->
-                            androidx.compose.material3.FilterChip(selected = ThemePreference.compactFeed == compact,
-                                onClick = { ThemePreference.feedLayout(context, compact) }, label = { Text(if (compact) "Compact" else "Photos") })
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                    LauncherAppearance.Settings()
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Feed layout", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(false, true).forEach { compact ->
+                                FilterChip(
+                                    selected = ThemePreference.compactFeed == compact,
+                                    onClick = { ThemePreference.feedLayout(context, compact) },
+                                    label = { Text(if (compact) "Compact" else "Photos") },
+                                )
+                            }
                         }
                     }
-                    Text("Accessibility", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = EkusDesign.hairline(alpha = 0.7f),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Accessibility", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Reduce motion")
-                        androidx.compose.material3.Switch(checked = ThemePreference.reducedMotion,
-                            onCheckedChange = { ThemePreference.accessibility(context, motion = it) })
+                        Column(Modifier.weight(1f)) {
+                            Text("Reduce motion", style = MaterialTheme.typography.titleSmall)
+                            Text("Minimize animations across the app", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = ThemePreference.reducedMotion,
+                            onCheckedChange = { ThemePreference.accessibility(context, motion = it) },
+                        )
                     }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("High contrast")
-                        androidx.compose.material3.Switch(checked = ThemePreference.highContrast,
-                            onCheckedChange = { ThemePreference.accessibility(context, contrast = it) })
+                        Column(Modifier.weight(1f)) {
+                            Text("High contrast", style = MaterialTheme.typography.titleSmall)
+                            Text("Sharper borders and text contrast", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = ThemePreference.highContrast,
+                            onCheckedChange = { ThemePreference.accessibility(context, contrast = it) },
+                        )
                     }
-                    Text("Text size")
-                    androidx.compose.material3.Slider(value = ThemePreference.textScale,
-                        onValueChange = { ThemePreference.accessibility(context, scale = it) }, valueRange = 1f..1.5f)
-                    org.ekusa.ekusapp.core.update.AppVersionSettings()
-                    androidx.compose.material3.TextButton(onClick = onInterests) { Text("Personalize interests") }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                    Column {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Text size", style = MaterialTheme.typography.titleSmall)
+                            Text("${(ThemePreference.textScale * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Slider(
+                            value = ThemePreference.textScale,
+                            onValueChange = { ThemePreference.accessibility(context, scale = it) },
+                            valueRange = 1f..1.5f,
+                        )
+                    }
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = EkusDesign.hairline(alpha = 0.7f),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppVersionSettings()
+                    TextButton(onClick = onInterests) { Text("Personalize interests") }
                 }
             }
         }
         ProfileEditorScreen(userId, settings = settings, collapsed = profileScroll.value > 120)
     }
-    if (confirmLogout) androidx.compose.material3.AlertDialog(
+    if (confirmLogout) AlertDialog(
         onDismissRequest = { confirmLogout = false },
         title = { Text("Log out of EKUSApp?") },
         text = { Text("You will need to sign in again on this device.") },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmLogout = false; onSignOut() }) { Text("Log out") } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmLogout = false }) { Text("Cancel") } },
+        confirmButton = {
+            TextButton(onClick = { confirmLogout = false; onSignOut() }) {
+                Text("Log out", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Cancel") } },
     )
 }
 
@@ -548,9 +820,9 @@ private fun FoundationScreen(destination: Destination) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.Start,
     ) {
-        Text("EKUSA", fontWeight = FontWeight.SemiBold, color = androidx.compose.material3.MaterialTheme.colorScheme.primary)
-        Text(destination.label, style = androidx.compose.material3.MaterialTheme.typography.headlineMedium)
-        Text("Growing Into Greatness as a Team.", style = androidx.compose.material3.MaterialTheme.typography.bodyLarge)
-        Text("${destination.label} is ready for its feature implementation.", style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
+        Text("EKUSA", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+        Text(destination.label, style = MaterialTheme.typography.headlineMedium)
+        Text("Growing Into Greatness as a Team.", style = MaterialTheme.typography.bodyLarge)
+        Text("${destination.label} is ready for its feature implementation.", style = MaterialTheme.typography.bodyMedium)
     }
 }

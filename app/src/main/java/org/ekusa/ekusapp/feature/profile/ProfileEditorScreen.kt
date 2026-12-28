@@ -15,6 +15,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.style.TextOverflow
 import org.ekusa.ekusapp.core.design.EkusBrandColors
+import org.ekusa.ekusapp.core.design.EkusDesign
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -167,17 +169,32 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, collapsed: Bo
                     }
                 }
                 state.stats?.let { stats ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        listOf(stats.posts to "Posts", stats.followers to "Followers", stats.following to "Following").forEach { (count, label) ->
-                            val animatedCount by androidx.compose.animation.core.animateIntAsState(count.toInt(), label = "Profile count")
-                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(animatedCount.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                Text(label, style = MaterialTheme.typography.labelMedium)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = EkusDesign.hairline(alpha = 0.7f),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                        ) {
+                            listOf(stats.posts to "Posts", stats.followers to "Followers", stats.following to "Following").forEach { (count, label) ->
+                                val animatedCount by androidx.compose.animation.core.animateIntAsState(count.toInt(), label = "Profile count")
+                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(animatedCount.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                    Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }
                 }
-                OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
+                OutlinedButton(
+                    onClick = { editing = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    border = EkusDesign.hairline(alpha = 0.9f),
+                ) { Text("Edit profile", fontWeight = FontWeight.SemiBold) }
                 var selectedPost by remember { mutableStateOf<ProfilePost?>(null) }
                 var deleteTarget by remember { mutableStateOf<ProfilePost?>(null) }
                 var savingImage by remember { mutableStateOf(false) }
@@ -195,10 +212,17 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, collapsed: Bo
                 Text("Your posts", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${state.posts.size} recent posts", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 state.posts.chunked(3).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         row.forEach { post ->
-                            Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(4.dp))
-                                .background(MaterialTheme.colorScheme.secondaryContainer).clickable { selectedPost = post }, contentAlignment = Alignment.Center) {
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                    .clickable { selectedPost = post },
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 val image = state.postImages[post.id]
                                 if (image != null) RemoteImage(image, Modifier.fillMaxSize(), "Post photo", ContentScale.Crop, showStatus = true)
                                 else Text(post.body, Modifier.padding(8.dp), maxLines = 5, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)

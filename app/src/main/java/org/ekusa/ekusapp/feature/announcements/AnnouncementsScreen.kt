@@ -43,7 +43,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import org.ekusa.ekusapp.core.design.EkusBrandColors
+import org.ekusa.ekusapp.core.design.EkusDesign
 
 private val categories = listOf("general", "events", "important_notices", "welfare", "opportunities")
 
@@ -145,31 +150,105 @@ fun AnnouncementsScreen(
         }
 
         if (state.loading && visibleAnnouncements.isEmpty()) CommunitySkeleton()
-        if (!state.loading && visibleAnnouncements.isEmpty()) Text("No announcements yet.", modifier = Modifier.padding(vertical = 16.dp))
+        if (!state.loading && visibleAnnouncements.isEmpty()) Text("No announcements yet.", modifier = Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         visibleAnnouncements.forEach { announcement ->
-            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = EkusDesign.hairline(alpha = 0.65f),
+                shadowElevation = 2.dp,
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val cover = state.imageLinks[announcement.id]
                     if (cover != null) {
-                        RemoteImage(cover, Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 240.dp)
-                            .clip(RoundedCornerShape(16.dp)), "Announcement cover", ContentScale.Fit,
-                            publicCache = announcement.publishedAt != null, showStatus = true)
+                        RemoteImage(
+                            cover,
+                            Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 240.dp).clip(RoundedCornerShape(18.dp)),
+                            "Announcement cover",
+                            ContentScale.Fit,
+                            publicCache = announcement.publishedAt != null,
+                            showStatus = true,
+                        )
                     } else Box(
-                        Modifier.fillMaxWidth().heightIn(min = 100.dp)
-                            .clip(RoundedCornerShape(16.dp)).background(Brush.horizontalGradient(EkusBrandColors.loginGradient)),
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 84.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Brush.linearGradient(EkusBrandColors.loginGradient))
+                            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)), RoundedCornerShape(18.dp)),
                         contentAlignment = Alignment.Center,
-                    ) { Text(categoryLabel(announcement.category), color = androidx.compose.ui.graphics.Color.White) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(categoryLabel(announcement.category), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-                        if (announcement.pinnedAt != null) Text("Pinned", style = MaterialTheme.typography.labelMedium)
-                        if (announcement.archivedAt != null) Text("Archived", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
-                        if (announcement.scheduledFor != null && announcement.publishedAt == null) Text("Scheduled", style = MaterialTheme.typography.labelMedium)
+                    ) {
+                        Text(
+                            categoryLabel(announcement.category).uppercase(),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
-                    Text(announcement.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    if (announcement.publishedAt != null) Text(announcement.publishedAt.take(10), style = MaterialTheme.typography.bodySmall)
-                    Text(announcement.body.take(260) + if (announcement.body.length > 260) "…" else "", style = MaterialTheme.typography.bodyMedium)
-                    announcement.eventStartsAt?.let { Text("Event: ${it.take(16)}${announcement.eventLocation?.let { location -> " · $location" }.orEmpty()}", style = MaterialTheme.typography.bodySmall) }
-                    Row {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .padding(horizontal = 10.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                categoryLabel(announcement.category),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                        if (announcement.pinnedAt != null) Box(
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.secondaryContainer)
+                                .padding(horizontal = 9.dp, vertical = 3.dp),
+                        ) {
+                            Text("Pinned", color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.labelSmall)
+                        }
+                        if (announcement.archivedAt != null) Box(
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.errorContainer)
+                                .padding(horizontal = 9.dp, vertical = 3.dp),
+                        ) {
+                            Text("Archived", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                        if (announcement.scheduledFor != null && announcement.publishedAt == null) Box(
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.tertiaryContainer)
+                                .padding(horizontal = 9.dp, vertical = 3.dp),
+                        ) {
+                            Text("Scheduled", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                        }
+                    }
+                    Text(announcement.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    if (announcement.publishedAt != null) Text(
+                        announcement.publishedAt.take(10),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        announcement.body.take(260) + if (announcement.body.length > 260) "…" else "",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                    )
+                    announcement.eventStartsAt?.let {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ) {
+                            Text(
+                                "Event: ${it.take(16)}${announcement.eventLocation?.let { location -> " · $location" }.orEmpty()}",
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
                         TextButton(onClick = { viewModel.markRead(announcement); viewModel.loadComments(announcement); commentTarget = announcement; commentBody = "" }) {
                             Text("${announcement.commentCount} comments${if (announcement.viewerHasRead) " · Read" else ""}")
                         }
@@ -179,7 +258,7 @@ fun AnnouncementsScreen(
                             onClick = { viewModel.setArchived(announcement, announcement.archivedAt == null) }) {
                             Text(if (announcement.archivedAt == null) "Archive" else "Restore")
                         }
-                        if (managementMode && state.permissions.canPublish) TextButton(onClick = { deleting = announcement }) { Text("Delete") }
+                        if (managementMode && state.permissions.canPublish) TextButton(onClick = { deleting = announcement }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                     }
                 }
             }
