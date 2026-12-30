@@ -26,12 +26,15 @@ internal fun ChatPhotoImage(
     modifier: Modifier = Modifier,
     local: Uri? = null,
     key: String? = null,
+    contentScale: ContentScale = ContentScale.Fit,
+    minHeight: androidx.compose.ui.unit.Dp = 110.dp,
+    maxHeight: androidx.compose.ui.unit.Dp = 360.dp,
 ) {
     val context = LocalContext.current.applicationContext
     var retry by remember(local, key) { mutableIntStateOf(0) }
     var failed by remember(local, key, retry) { mutableStateOf(false) }
     var bitmap by remember(key, retry) { mutableStateOf<Bitmap?>(null) }
-    val aspectRatio = bitmap?.let { it.width.toFloat() / it.height.coerceAtLeast(1) }?.coerceIn(.62f, 1.9f) ?: 1.25f
+    val aspectRatio = bitmap?.let { it.width.toFloat() / it.height.coerceAtLeast(1) }?.coerceIn(.65f, 1.85f) ?: 1.15f
     LaunchedEffect(key, retry) {
         if (key != null) {
             val result = runCatching { imageStore(context).bitmap(key) }.getOrNull()
@@ -39,17 +42,26 @@ internal fun ChatPhotoImage(
             failed = result == null
         }
     }
-    Box(modifier.aspectRatio(aspectRatio).heightIn(min = 110.dp, max = 360.dp)
-        .background(Color(0xFF191A21)), contentAlignment = Alignment.Center) {
+    Box(
+        modifier
+            .aspectRatio(aspectRatio)
+            .heightIn(min = minHeight, max = maxHeight)
+            .background(Color(0xFF141C21)),
+        contentAlignment = Alignment.Center,
+    ) {
         when {
             failed -> TextButton(onClick = { retry++ }) { Text("Photo could not load · Retry", color = Color.White) }
-            local != null -> AsyncImage(model = local, contentDescription = "Selected photo",
-                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
-                onError = { failed = true })
+            local != null -> AsyncImage(
+                model = local,
+                contentDescription = "Selected photo",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = contentScale,
+                onError = { failed = true },
+            )
             bitmap != null -> bitmap?.let {
-                Image(it.asImageBitmap(), "Chat photo", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                Image(it.asImageBitmap(), "Chat photo", Modifier.fillMaxSize(), contentScale = contentScale)
             }
-            key != null -> CircularProgressIndicator(color = Color.White)
+            key != null -> CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
             else -> Text("Photo unavailable", color = Color.White)
         }
     }

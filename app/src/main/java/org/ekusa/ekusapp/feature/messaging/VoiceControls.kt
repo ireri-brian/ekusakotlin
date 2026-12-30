@@ -24,7 +24,14 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
-fun VoiceComposer(enabled: Boolean, hasText: Boolean = false, onSendText: () -> Unit = {}, onActiveChanged: (Boolean) -> Unit, onSend: (File) -> Unit) {
+fun VoiceComposer(
+    enabled: Boolean,
+    hasText: Boolean = false,
+    onSendText: () -> Unit = {},
+    onActiveChanged: (Boolean) -> Unit,
+    onSend: (File) -> Unit,
+    accentColor: Color = Color(0xFF00A884),
+) {
     val context = LocalContext.current
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordingFile by remember { mutableStateOf<File?>(null) }
@@ -122,15 +129,21 @@ fun VoiceComposer(enabled: Boolean, hasText: Boolean = false, onSendText: () -> 
                 TextButton(enabled = enabled, onClick = { ready?.delete(); ready = null }) { Text("Discard") }
                 Button(enabled = enabled, onClick = { ready?.let(onSend) }) { Text("Send") }
             }
-            else -> IconButton(enabled = enabled, onClick = {
-                if (hasText) onSendText()
-                else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) start()
-                else permission.launch(Manifest.permission.RECORD_AUDIO)
-            }, modifier = Modifier.size(52.dp), colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = if (hasText) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
-                contentColor = androidx.compose.ui.graphics.Color.White)) {
-                if (hasText) Icon(Icons.Outlined.Send, "Send message")
-                else Icon(Icons.Outlined.Mic, "Record voice message")
+            else -> IconButton(
+                enabled = enabled,
+                onClick = {
+                    if (hasText) onSendText()
+                    else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) start()
+                    else permission.launch(Manifest.permission.RECORD_AUDIO)
+                },
+                modifier = Modifier.size(48.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = accentColor,
+                    contentColor = Color.White,
+                ),
+            ) {
+                if (hasText) Icon(Icons.Outlined.Send, "Send message", modifier = Modifier.size(21.dp))
+                else Icon(Icons.Outlined.Mic, "Record voice message", modifier = Modifier.size(22.dp))
             }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
