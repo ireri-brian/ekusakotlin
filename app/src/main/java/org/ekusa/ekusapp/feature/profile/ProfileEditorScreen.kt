@@ -60,7 +60,7 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, collapsed: Bo
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (state.cached) Text("Showing saved profile", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (state.loading) org.ekusa.ekusapp.core.design.CommunitySkeleton()
+        if (state.loading && state.profile == null) ProfileLoadingSkeleton()
         state.profile?.let { profile ->
             if (settings) {
                 Text("Privacy", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -319,5 +319,35 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, collapsed: Bo
         if (state.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error); TextButton(onClick = { viewModel.load(userId) }) { Text("Retry") } }
         if (state.saved) Text("Profile saved.", color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun ProfileLoadingSkeleton() {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        org.ekusa.ekusapp.core.design.SkeletonBlock(Modifier.fillMaxWidth().height(138.dp), RoundedCornerShape(20.dp))
+        org.ekusa.ekusapp.core.design.SkeletonBlock(Modifier.size(112.dp), CircleShape)
+        org.ekusa.ekusapp.core.design.SkeletonBlock(Modifier.width(176.dp).height(28.dp))
+        org.ekusa.ekusapp.core.design.SkeletonBlock(Modifier.width(112.dp).height(18.dp))
+        org.ekusa.ekusapp.core.design.SkeletonBlock(Modifier.width(200.dp).height(18.dp))
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            repeat(3) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    org.ekusa.ekusapp.core.design.SkeletonBlock(Modifier.width(38.dp).height(26.dp))
+                    org.ekusa.ekusapp.core.design.SkeletonBlock(Modifier.width(62.dp).height(16.dp))
+                }
+            }
+        }
+        org.ekusa.ekusapp.core.design.SkeletonBlock(Modifier.fillMaxWidth().height(52.dp), RoundedCornerShape(18.dp))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+            org.ekusa.ekusapp.core.design.SkeletonBlock(Modifier.width(118.dp).height(26.dp))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(3) { org.ekusa.ekusapp.core.design.SkeletonBlock(Modifier.weight(1f).aspectRatio(1f), RoundedCornerShape(5.dp)) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(3) { org.ekusa.ekusapp.core.design.SkeletonBlock(Modifier.weight(1f).aspectRatio(1f), RoundedCornerShape(5.dp)) }
+        }
     }
 }
