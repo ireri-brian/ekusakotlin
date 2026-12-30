@@ -129,21 +129,24 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, collapsed: Bo
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(Modifier.fillMaxWidth().height(if (collapsed) 32.dp else 150.dp).clip(RoundedCornerShape(20.dp))
-                        .background(Brush.horizontalGradient(listOf(headerTint, MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.tertiary))),
-                        contentAlignment = Alignment.CenterEnd) {
-                        profile.coverObjectKey?.let { RemoteImage(it, Modifier.fillMaxSize(), "Profile cover photo", ContentScale.Crop) }
-                        Text("EKUSA", Modifier.padding(end = 16.dp), color = androidx.compose.ui.graphics.Color.White.copy(alpha = .8f),
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    }
-                    Box(
-                        Modifier.size(116.dp).clip(CircleShape)
-                            .background(Brush.sweepGradient(EkusBrandColors.loginGradient)).padding(4.dp)
-                            .clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).clickable { avatarExpanded = true },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(profile.fullName.firstOrNull()?.uppercase() ?: "E", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        profile.avatarObjectKey?.let { RemoteImage(it, Modifier.fillMaxSize().clip(CircleShape), "Your profile photo", ContentScale.Crop) }
+                    Box(Modifier.fillMaxWidth().height(if (collapsed) 64.dp else 210.dp)) {
+                        Box(Modifier.fillMaxWidth().height(if (collapsed) 32.dp else 150.dp).align(Alignment.TopCenter)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Brush.horizontalGradient(listOf(headerTint, MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.tertiary))),
+                            contentAlignment = Alignment.CenterEnd) {
+                            profile.coverObjectKey?.let { RemoteImage(it, Modifier.fillMaxSize(), "Profile cover photo", ContentScale.Crop) }
+                            Text("EKUSA", Modifier.padding(end = 16.dp), color = androidx.compose.ui.graphics.Color.White.copy(alpha = .8f),
+                                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        }
+                        if (!collapsed) Box(
+                            Modifier.align(Alignment.BottomCenter).size(116.dp).clip(CircleShape)
+                                .background(Brush.sweepGradient(EkusBrandColors.loginGradient)).padding(4.dp)
+                                .clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).clickable { avatarExpanded = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(profile.fullName.firstOrNull()?.uppercase() ?: "E", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            profile.avatarObjectKey?.let { RemoteImage(it, Modifier.fillMaxSize().clip(CircleShape), "Your profile photo", ContentScale.Crop) }
+                        }
                     }
                     Text(profile.fullName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text("@${profile.username}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
@@ -290,10 +293,26 @@ fun ProfileEditorScreen(userId: String, settings: Boolean = false, collapsed: Bo
                                 }
                                 if (zoomed) org.ekusa.ekusapp.core.design.ImmersiveGallery(listOf(image)) { zoomed = false }
                             }
-                            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("${profile.fullName}  ·  @${profile.username}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                    Text(post.body, style = MaterialTheme.typography.bodyLarge, lineHeight = MaterialTheme.typography.bodyLarge.lineHeight)
+                            val postGlow = org.ekusa.ekusapp.core.design.PhotoTint(state.postImages[post.id], MaterialTheme.colorScheme.primary)
+                            Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(
+                                    postGlow.copy(alpha = .24f), MaterialTheme.colorScheme.surface,
+                                    MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = .48f),
+                                ))).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Box(Modifier.size(4.dp, 30.dp).clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(EkusBrandColors.loginGradient)))
+                                        Column {
+                                            Text("A MOMENT FROM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                            Text("${profile.fullName}  ·  @${profile.username}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                    Text(post.body, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium,
+                                        lineHeight = MaterialTheme.typography.titleLarge.lineHeight)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(if (post.visibility == "public") "PUBLIC" else "FOLLOWERS", style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (post.id in state.highlights) Text("·  HIGHLIGHTED", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    }
                                     if (savingImage) LinearProgressIndicator(Modifier.fillMaxWidth())
                                 }
                             }

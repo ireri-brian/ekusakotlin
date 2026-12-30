@@ -18,6 +18,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +35,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.net.Uri
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.aspectRatio
 import org.ekusa.ekusapp.core.media.ImagePickerButton
 import org.ekusa.ekusapp.core.media.FullScreenPhotoEditor
 import coil3.compose.AsyncImage
@@ -81,7 +86,7 @@ fun AnnouncementsScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
+        if (managementMode) Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)) {
             Column(Modifier.fillMaxWidth().background(Brush.linearGradient(EkusBrandColors.loginGradient)).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -90,7 +95,9 @@ fun AnnouncementsScreen(
                     Row {
                         if (managementMode) TextButton(onClick = onBack) { Text("Back", color = androidx.compose.ui.graphics.Color.White) }
                         else TextButton(onClick = onOpenNotifications) { Text("Notifications", color = androidx.compose.ui.graphics.Color.White) }
-                        TextButton(onClick = viewModel::refresh) { Text("Refresh", color = androidx.compose.ui.graphics.Color.White) }
+                        IconButton(onClick = viewModel::refresh) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = "Refresh announcements", tint = androidx.compose.ui.graphics.Color.White)
+                        }
                     }
                 }
                 Text(if (managementMode) "Announcements" else "Campus updates", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -164,9 +171,9 @@ fun AnnouncementsScreen(
                     if (cover != null) {
                         RemoteImage(
                             cover,
-                            Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 240.dp).clip(RoundedCornerShape(18.dp)),
+                            Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(18.dp)),
                             "Announcement cover",
-                            ContentScale.Fit,
+                            ContentScale.Crop,
                             publicCache = announcement.publishedAt != null,
                             showStatus = true,
                         )

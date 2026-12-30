@@ -287,7 +287,9 @@ private fun FeedPostCard(
     var galleryOpen by remember { mutableStateOf(false) }
     val compact = org.ekusa.ekusapp.core.design.ThemePreference.compactFeed
     var menuOpen by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Card(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp), shape = RoundedCornerShape(26.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+      Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -405,8 +407,26 @@ private fun FeedPostCard(
                         },
                     )
                 }
+            } else if (post.body.isNotBlank()) {
+                var textLiked by remember(post.id) { mutableIntStateOf(0) }
+                val liked by rememberUpdatedState(post.viewerLiked)
+                Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(24.dp))
+                    .background(Brush.linearGradient(listOf(
+                        MaterialTheme.colorScheme.primary.copy(alpha = .88f),
+                        MaterialTheme.colorScheme.tertiary.copy(alpha = .8f),
+                        MaterialTheme.colorScheme.secondary,
+                    ))).pointerInput(Unit) { detectTapGestures(onDoubleTap = { textLiked++; if (!liked) likeWithFeedback() }) }
+                    .padding(horizontal = 22.dp, vertical = 26.dp), contentAlignment = Alignment.CenterStart) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text("A NOTE FROM ${post.fullName.uppercase()}", color = Color.White.copy(alpha = .8f),
+                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text(post.body, color = Color.White, style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold, lineHeight = MaterialTheme.typography.headlineSmall.lineHeight)
+                        Text("DOUBLE TAP TO LIKE", color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
             }
-            if (post.body.isNotBlank()) Text(
+            if (imageKeys.isNotEmpty() && post.body.isNotBlank()) Text(
                 post.body,
                 Modifier.padding(horizontal = 16.dp),
                 style = MaterialTheme.typography.bodyLarge,

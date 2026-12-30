@@ -55,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
@@ -132,6 +133,7 @@ fun MessagingScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
+    var mainTab by rememberSaveable { mutableIntStateOf(0) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     var newMessage by rememberSaveable { mutableStateOf(false) }
@@ -148,24 +150,29 @@ private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
         val inboxList = rememberLazyListState()
         val collapsed = inboxList.firstVisibleItemIndex > 0
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(Modifier.fillMaxWidth(), color = Color(0xFF075E54)) {
+              Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Messages", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    if (!collapsed) Text(
-                        if (state.cached) "Saved conversations · offline or refreshing" else "Your conversations",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Text("EKUSA", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
+                    if (!collapsed) Text("Messages", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .78f))
                 }
                 IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) search = "" }) {
-                    Icon(Icons.Outlined.Search, "Search conversations", tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Outlined.Search, "Search conversations", tint = Color.White)
                 }
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Inbox options") }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Inbox options", tint = Color.White) }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem(text = { Text("New group") }, onClick = { menu = false; groupDialog = true })
                         DropdownMenuItem(text = { Text("Refresh") }, onClick = { menu = false; viewModel.refreshInbox() })
                     }
+                }
+              }
+            }
+            androidx.compose.material3.TabRow(selectedTabIndex = mainTab, containerColor = Color(0xFF075E54),
+                contentColor = Color.White) {
+                listOf("CHATS", "STATUS", "CALLS").forEachIndexed { index, label ->
+                    androidx.compose.material3.Tab(selected = mainTab == index, onClick = { mainTab = index; searchOpen = false },
+                        text = { Text(label, fontWeight = FontWeight.SemiBold) })
                 }
             }
             if (searchOpen) {
@@ -174,7 +181,7 @@ private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
                     shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 )
             }
-            if (!searchOpen) {
+            if (!searchOpen && mainTab == 0) {
                 val myId = viewModel.currentUserId()
                 val myNote = state.notes.firstOrNull { it.authorId == myId }
                 Row(
@@ -224,6 +231,14 @@ private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
                     }
                 }
             }
+            if (mainTab == 1) {
+                Text("Status", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                org.ekusa.ekusapp.feature.status.PhotoStatusStrip()
+            } else if (mainTab == 2) {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    CommunityEmptyState("Calls aren’t available yet", "You can still start a conversation from the Chats tab.")
+                }
+            } else {
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (state.loading && state.conversations.isEmpty()) CommunitySkeleton()
             val filtered = state.conversations.filter {
@@ -236,18 +251,12 @@ private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
                         if (search.isBlank()) "Find a member to say hello." else "Try another search.",
                     )
                 }
-            } else LazyColumn(state = inboxList, contentPadding = PaddingValues(bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            } else LazyColumn(state = inboxList, contentPadding = PaddingValues(bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 items(filtered, key = { it.id }) { item ->
                     val name = if (item.kind == "group") item.title ?: "Group" else item.otherName.ifBlank { "Member" }
-                    Surface(
-                        onClick = { viewModel.openConversation(item.id) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = EkusDesign.hairline(alpha = 0.65f),
-                    ) {
-                        Row(
-                            Modifier.padding(12.dp),
+                    Column {
+                      Row(
+                            Modifier.fillMaxWidth().clickable { viewModel.openConversation(item.id) }.padding(horizontal = 8.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -267,13 +276,18 @@ private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                             }
+                            Text(item.lastMessageAt?.let(::formatMessageTime).orEmpty(), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp))
                             if (item.unreadCount > 0) Badge(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary,
                             ) { Text(item.unreadCount.toString(), style = MaterialTheme.typography.labelSmall) }
                         }
+                      }
+                      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .42f), modifier = Modifier.padding(start = 68.dp))
                     }
                 }
+            }
             }
         }
         FloatingActionButton(
@@ -318,23 +332,33 @@ private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
     }
     if (newMessage) {
         var query by rememberSaveable { mutableStateOf("") }
+        var searchEnabled by rememberSaveable { mutableStateOf(false) }
         val searchFocus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { delay(250); searchFocus.requestFocus() }
+        LaunchedEffect(Unit) { viewModel.searchPeople("") }
+        LaunchedEffect(searchEnabled) { if (searchEnabled) { delay(120); searchFocus.requestFocus() } }
         ModalBottomSheet(onDismissRequest = { newMessage = false; viewModel.searchPeople("") }) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("New message", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                OutlinedTextField(
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("New message", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Text("Choose a registered member", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = {
+                        searchEnabled = !searchEnabled
+                        if (!searchEnabled) { query = ""; viewModel.searchPeople("") }
+                    }) { Icon(Icons.Outlined.Search, contentDescription = "Search registered members") }
+                }
+                if (searchEnabled) OutlinedTextField(
                     query, { query = it; viewModel.searchPeople(it) }, singleLine = true,
                     leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text("Name or username") },
                     shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
                 )
                 if (state.peopleLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 state.peopleError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (query.trim().length < 2) Text("Search registered EKUSA members.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else if (!state.peopleLoading && state.people.isEmpty()) Text("No matching members.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!state.peopleLoading && state.people.isEmpty()) Text(if (searchEnabled) "No matching members." else "No registered members found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(state.people, key = { it.id }) { member ->
                         Row(
@@ -485,7 +509,9 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
     val conversationId = state.activeConversationId ?: return
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("chat_colors", Context.MODE_PRIVATE) }
+    val stylePrefs = remember(context) { context.getSharedPreferences("chat_bubble_styles", Context.MODE_PRIVATE) }
     var toneName by remember(conversationId) { mutableStateOf(prefs.getString(conversationId, "Emerald") ?: "Emerald") }
+    var bubbleStyle by remember(conversationId) { mutableStateOf(stylePrefs.getString(conversationId, "Classic") ?: "Classic") }
     val haptics = LocalHapticFeedback.current
     val tone = chatTones.firstOrNull { it.name == toneName } ?: chatTones.first()
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -736,6 +762,7 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
                         group = item?.kind == "group",
                         showTail = !prevSameSender,
                         tone = tone,
+                        bubbleStyle = bubbleStyle,
                         incomingBg = incomingBubbleBg,
                         incomingFg = incomingBubbleFg,
                         subtleText = subtleText,
@@ -929,7 +956,8 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
         onDismissRequest = { colorMenu = false },
         title = { Text("Chat color") },
         text = {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 chatTones.forEach { choice ->
                     Box(
                         Modifier
@@ -951,6 +979,16 @@ private fun Conversation(state: MessagingState, item: ConversationSummary?, view
                         if (toneName == choice.name) Icon(Icons.Outlined.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(20.dp))
                     }
                 }
+              }
+              Text("Bubble style", style = MaterialTheme.typography.titleSmall)
+              Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("Classic", "Bubble", "Capsule", "Neon", "Paws").forEach { style ->
+                    FilterChip(selected = bubbleStyle == style, onClick = {
+                        bubbleStyle = style
+                        stylePrefs.edit().putString(conversationId, style).apply()
+                    }, label = { Text(style, style = MaterialTheme.typography.labelSmall) })
+                }
+              }
             }
         },
         confirmButton = { TextButton(onClick = { colorMenu = false }) { Text("Close") } },
@@ -997,6 +1035,7 @@ private fun ChatBubble(
     group: Boolean,
     showTail: Boolean,
     tone: ChatTone,
+    bubbleStyle: String,
     incomingBg: Color,
     incomingFg: Color,
     subtleText: Color,
@@ -1036,12 +1075,17 @@ private fun ChatBubble(
     val timestamp = remember(message.sentAt) { formatMessageTime(message.sentAt) }
     val timeTint = if (mine) Color.White.copy(alpha = 0.72f) else subtleText
 
-    val bubbleShape = RoundedCornerShape(
+    val bubbleShape = when (bubbleStyle) {
+        "Bubble" -> RoundedCornerShape(24.dp)
+        "Capsule" -> RoundedCornerShape(32.dp)
+        "Neon" -> RoundedCornerShape(20.dp)
+        "Paws" -> RoundedCornerShape(24.dp)
+        else -> RoundedCornerShape(
         topStart = if (!mine && showTail) 3.dp else 14.dp,
         topEnd = if (mine && showTail) 3.dp else 14.dp,
         bottomStart = 14.dp,
         bottomEnd = 14.dp,
-    )
+    ) }
 
     val quickActionButton: @Composable () -> Unit = {
         Box(
@@ -1095,6 +1139,20 @@ private fun ChatBubble(
             Surface(
                 modifier = Modifier
                     .widthIn(min = if (isPhotoBubble) 216.dp else 92.dp, max = if (isPhotoBubble) 288.dp else 304.dp)
+                    .drawBehind {
+                        if (bubbleStyle == "Paws") {
+                            val paw = if (mine) Color.White.copy(alpha = .19f) else tone.accent.copy(alpha = .20f)
+                            fun drawPaw(cx: Float, cy: Float, scale: Float) {
+                                drawCircle(paw, 6.dp.toPx() * scale, androidx.compose.ui.geometry.Offset(cx, cy + 5.dp.toPx() * scale))
+                                drawCircle(paw, 2.4.dp.toPx() * scale, androidx.compose.ui.geometry.Offset(cx - 7.dp.toPx() * scale, cy - 1.dp.toPx() * scale))
+                                drawCircle(paw, 2.4.dp.toPx() * scale, androidx.compose.ui.geometry.Offset(cx - 2.dp.toPx() * scale, cy - 6.dp.toPx() * scale))
+                                drawCircle(paw, 2.4.dp.toPx() * scale, androidx.compose.ui.geometry.Offset(cx + 4.dp.toPx() * scale, cy - 5.dp.toPx() * scale))
+                                drawCircle(paw, 2.4.dp.toPx() * scale, androidx.compose.ui.geometry.Offset(cx + 8.dp.toPx() * scale, cy))
+                            }
+                            drawPaw(size.width - 19.dp.toPx(), 19.dp.toPx(), 1f)
+                            if (size.height > 100.dp.toPx()) drawPaw(18.dp.toPx(), size.height - 18.dp.toPx(), .72f)
+                        }
+                    }
                     .combinedClickable(
                         onClick = {},
                         onLongClick = { menu = true },
@@ -1103,7 +1161,8 @@ private fun ChatBubble(
                 shape = bubbleShape,
                 color = if (mine) tone.color else incomingBg,
                 contentColor = if (mine) Color.White else incomingFg,
-                border = if (mine) BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f))
+                border = if (bubbleStyle == "Neon") BorderStroke(1.5.dp, tone.accent)
+                else if (mine) BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f))
                 else BorderStroke(0.5.dp, Color.White.copy(alpha = 0.06f)),
                 shadowElevation = 1.dp,
             ) {

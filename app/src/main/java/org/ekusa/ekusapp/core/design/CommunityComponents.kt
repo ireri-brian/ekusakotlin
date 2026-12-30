@@ -65,7 +65,7 @@ fun CommunityHero(onConnect: () -> Unit, onEvents: () -> Unit, updates: List<Str
                         }
                         Text(
                             listOf(
-                                "Welcome to your campus",
+                                "EKUSA community",
                                 updates.firstOrNull() ?: "Latest campus news",
                                 interests.firstOrNull() ?: "Explore your community",
                             )[page],

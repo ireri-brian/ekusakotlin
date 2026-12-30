@@ -90,26 +90,7 @@ fun FullScreenPhotoEditor(initial: Uri?, onDone: (Uri) -> Unit, onClose: () -> U
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onClose, enabled = !busy) { Text("Cancel", color = Color.White) }
                 Text(if (storyMode) "Story editor" else "Photo editor", color = Color.White, style = MaterialTheme.typography.titleLarge)
-                TextButton(enabled = preview != null && !busy, onClick = {
-                    val image = preview ?: return@TextButton
-                    scope.launch {
-                        busy = true
-                        val result = withContext(Dispatchers.IO) {
-                            runCatching {
-                                File.createTempFile("edited-", ".jpg", context.cacheDir).also { file ->
-                                    var quality = 90
-                                    do {
-                                        file.outputStream().use { check(image.compress(Bitmap.CompressFormat.JPEG, quality, it)) }
-                                        quality -= 10
-                                    } while (file.length() > IMAGE_LIMIT && quality >= 40)
-                                    check(file.length() <= IMAGE_LIMIT)
-                                }.let(Uri::fromFile)
-                            }.getOrNull()
-                        }
-                        busy = false
-                        if (result != null) onDone(result) else error = "Could not save within 4 MB."
-                    }
-                }) { Text("Use photo", color = Color.White) }
+                Spacer(Modifier.width(72.dp))
             }
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 val image = preview
@@ -151,6 +132,28 @@ fun FullScreenPhotoEditor(initial: Uri?, onDone: (Uri) -> Unit, onClose: () -> U
                 OutlinedButton(enabled = !busy, onClick = {
                     gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }) { Text("Gallery") }
+            }
+            Button(enabled = preview != null && !busy, onClick = {
+                val image = preview ?: return@Button
+                scope.launch {
+                    busy = true
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            File.createTempFile("edited-", ".jpg", context.cacheDir).also { file ->
+                                var quality = 90
+                                do {
+                                    file.outputStream().use { check(image.compress(Bitmap.CompressFormat.JPEG, quality, it)) }
+                                    quality -= 10
+                                } while (file.length() > IMAGE_LIMIT && quality >= 40)
+                                check(file.length() <= IMAGE_LIMIT)
+                            }.let(Uri::fromFile)
+                        }.getOrNull()
+                    }
+                    busy = false
+                    if (result != null) onDone(result) else error = "Could not save within 4 MB."
+                }
+            }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Text(if (busy) "Saving…" else "Use photo")
             }
         }
     }

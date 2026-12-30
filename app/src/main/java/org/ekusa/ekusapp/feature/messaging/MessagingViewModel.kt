@@ -188,7 +188,7 @@ class MessagingViewModel @Inject constructor(private val supabase: SupabaseClien
         peopleSearchJob?.cancel()
         mutableState.value = mutableState.value.copy(people = emptyList(), peopleLoading = false, peopleError = null)
         val clean = query.trim().removePrefix("@")
-        if (clean.length < 2) return
+        if (clean.isNotEmpty() && clean.length < 2) return
         peopleSearchJob = viewModelScope.launch {
             delay(300)
             mutableState.value = mutableState.value.copy(peopleLoading = true)

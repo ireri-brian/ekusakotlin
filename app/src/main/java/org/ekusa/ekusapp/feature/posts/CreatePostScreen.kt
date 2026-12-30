@@ -63,7 +63,8 @@ fun CreatePostScreen(initialMode: String = "choose", viewModel: SocialFeedViewMo
         if (!state.saving && state.error != null) submitted = false
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+    Column(Modifier.fillMaxSize()) {
+      Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -71,12 +72,6 @@ fun CreatePostScreen(initialMode: String = "choose", viewModel: SocialFeedViewMo
                 Text("Share with your community", style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (mode == "post") Button(enabled = !state.saving && (body.isNotBlank() || photo != null),
-                onClick = {
-                    viewModel.clearFeedback()
-                    submitted = true
-                    viewModel.createPost(body, visibility, comments, photos = (listOfNotNull(photo) + extraPhotos).map(Uri::parse))
-                }) { Text(if (state.saving) "Posting…" else "Post") }
         }
         if (mode == "choose") {
             Box(Modifier.fillMaxWidth().height(136.dp).clip(RoundedCornerShape(26.dp))
@@ -116,12 +111,6 @@ fun CreatePostScreen(initialMode: String = "choose", viewModel: SocialFeedViewMo
                             .background(MaterialTheme.colorScheme.surface)) {
                             AsyncImage(model = Uri.parse(photo ?: ""), contentDescription = "Post photo preview",
                                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                        }
-                    } else {
-                        Box(Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(16.dp))
-                            .background(Brush.horizontalGradient(EkusBrandColors.loginGradient)),
-                            contentAlignment = Alignment.Center) {
-                            Text("Add a photo to your post", color = Color.White, fontWeight = FontWeight.Medium)
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -171,6 +160,16 @@ fun CreatePostScreen(initialMode: String = "choose", viewModel: SocialFeedViewMo
         }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         state.info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+      }
+      if (mode == "post") Button(enabled = !state.saving && (body.isNotBlank() || photo != null || extraPhotos.isNotEmpty()),
+          onClick = {
+              viewModel.clearFeedback()
+              submitted = true
+              viewModel.createPost(body, visibility, comments, photos = (listOfNotNull(photo) + extraPhotos).map(Uri::parse))
+          }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(54.dp),
+          shape = RoundedCornerShape(18.dp)) {
+          if (state.saving) CircularProgressIndicator(Modifier.height(22.dp), strokeWidth = 2.dp) else Text("Share post")
+      }
     }
     if (editingPhoto) FullScreenPhotoEditor(initial = photo?.let(Uri::parse),
         onDone = { photo = it.toString(); editingPhoto = false }, onClose = { editingPhoto = false })
