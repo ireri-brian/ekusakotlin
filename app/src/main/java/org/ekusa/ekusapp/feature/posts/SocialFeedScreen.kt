@@ -476,4 +476,5 @@ private fun FeedPostCard(
                 .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         )
     }
+    }
 }

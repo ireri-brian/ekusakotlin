@@ -288,7 +288,6 @@ private fun Inbox(state: MessagingState, viewModel: MessagingViewModel) {
                     }
                 }
             }
-            }
         }
         FloatingActionButton(
             onClick = { newMessage = true },
